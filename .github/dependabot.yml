@@ -8,3 +8,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Must match the Home Assistant release used by the test package.
+      - dependency-name: habluetooth
