@@ -1,0 +1,15 @@
+{
+  "domain": "thirsty_garden",
+  "name": "Thirsty Garden",
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@sheekaboom"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/sheekaboom/ha-thirsty-garden",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/sheekaboom/ha-thirsty-garden/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.2.0"
+}

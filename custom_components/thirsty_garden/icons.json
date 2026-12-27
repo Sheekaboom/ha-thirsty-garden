@@ -1,0 +1,18 @@
+{
+  "entity": {
+    "binary_sensor": {"needs_water": {"default": "mdi:water-check", "state": {"on": "mdi:water-alert"}}},
+    "button": {"watered": {"default": "mdi:watering-can"}},
+    "sensor": {
+      "dryness": {"default": "mdi:water-percent"},
+      "hose_time": {"default": "mdi:timer-outline"},
+      "next_watering": {"default": "mdi:calendar-clock"},
+      "plants_needing_water": {"default": "mdi:flower"},
+      "weather_source": {"default": "mdi:weather-partly-rainy"},
+      "water_amount": {"default": "mdi:water"}
+    }
+  },
+  "services": {
+    "log_watering": {"service": "mdi:watering-can"},
+    "undo_watering": {"service": "mdi:undo"}
+  }
+}

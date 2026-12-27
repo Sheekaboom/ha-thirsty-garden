@@ -1,0 +1,102 @@
+// The dashboard card, run without a browser. Uses only Node's own test tools.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+let Card;
+globalThis.HTMLElement = class {
+  attachShadow() {
+    this.shadowRoot = { innerHTML: "", activeElement: null, addEventListener() {}, querySelector: () => null };
+  }
+};
+globalThis.window = {};
+globalThis.CSS = { escape: String };
+globalThis.customElements = { get: () => undefined, define: (_, c) => (Card = c) };
+await import("../../custom_components/thirsty_garden/www/thirsty-garden-card.js");
+
+const attributes = (extra = {}) => ({
+  status: "water", hold: null, needs_water: true, hue: 10, soil_water_percent: 40,
+  drip_gallons: [1.5, 2.25], drip_liters: [5.7, 8.5], drip_minutes: null, hose_minutes: [0.4, 0.6],
+  next_watering: null, last_watered: new Date().toISOString(), last_amount_liters: null,
+  has_emitters: false, rain_24h_mm: 0, rain_expected_48h_mm: 0, species: "Tomato",
+  scientific_name: "Solanum lycopersicum", prefers_sun: "full", sun_hours: 10,
+  sun_window: "08:00-18:00", photo: null, photo_credit: null, info_url: null, ...extra,
+});
+
+function make(plants, volume = "gal") {
+  const states = {}, entities = {}, devices = {};
+  plants.forEach(([name, state, extra], i) => {
+    const id = `sensor.p${i}`;
+    states[id] = { state: String(state), last_updated: "1", attributes: attributes(extra) };
+    entities[id] = { entity_id: id, platform: "thirsty_garden", translation_key: "dryness", device_id: `d${i}` };
+    devices[`d${i}`] = { name };
+  });
+  const card = new Card();
+  card.setConfig({});
+  card.hass = { states, entities, devices, locale: { language: "en" },
+    config: { unit_system: { volume }, time_zone: "UTC" } };
+  return card;
+}
+const html = (card) => card.shadowRoot.innerHTML;
+
+test("lists the driest plant first, or last if asked", () => {
+  const card = make([["Fine", 5, { needs_water: false, status: "ok" }], ["Dry", 120]]);
+  assert.ok(html(card).indexOf("Dry") < html(card).indexOf("Fine"));
+  card.setConfig({ sort: "green_first" });
+  assert.ok(html(card).indexOf("Fine") < html(card).indexOf("Dry</div>"));
+  assert.match(html(card), /1 to water/);
+});
+
+test("shows gallons or liters to match Home Assistant", () => {
+  assert.match(html(make([["A", 100]])), /1\.5–2\.3 gal/);
+  assert.match(html(make([["A", 100]], "L")), /5\.7–8\.5 L/);
+});
+
+test("hose times read naturally", () => {
+  const card = make([["A", 100]]);
+  assert.equal(card._time([0.4, 0.6]), "25–35 sec");
+  assert.equal(card._time([1, 2.5]), "1:00–2:30 min");
+  assert.equal(card._time([20, 30]), "20–30 min");
+  assert.equal(card._time([120, 180]), "2.0–3.0 hr");
+});
+
+test("text from outside can never become markup", () => {
+  const evil = `"><img src=x onerror=alert(1)>`;
+  const card = make([[evil, 100, {
+    species: evil, scientific_name: evil, photo_credit: evil, sun_window: evil,
+    soil_water_percent: evil, hue: evil, photo: `https://x/${evil}`, info_url: "javascript:alert(1)",
+  }]]);
+  card.setConfig({ title: evil });
+  card._open = "sensor.p0";
+  card._draft = { amount: evil, unit: "gallons", when: evil };
+  card._render();
+  assert.ok(!html(card).includes("<img src=x"));
+  assert.ok(!html(card).includes("javascript:"));
+  assert.match(html(card), /&#60;img/);
+});
+
+test("photos do not reveal the Home Assistant address", () => {
+  const card = make([["A", 100, { photo: "https://x/y.jpg", photo_credit: "me" }]]);
+  card._open = "sensor.p0";
+  card._render();
+  assert.match(html(card), /referrerpolicy="no-referrer"/);
+});
+
+test("entered amounts reach the action with a time", async () => {
+  const card = make([["A", 100]]);
+  const calls = [];
+  card._hass.callService = async (...args) => calls.push(args);
+  card._draft = { amount: "2.5", unit: "hose_minutes", when: "2026-07-01T08:30" };
+  await card._submit({ preventDefault() {}, target: { dataset: { device: "d0" }, querySelector: () => ({}) } });
+  assert.deepEqual(calls[0].slice(0, 2), ["thirsty_garden", "log_watering"]);
+  assert.equal(calls[0][2].hose_minutes, 2.5);
+  assert.equal(calls[0][2].watered_at, new Date("2026-07-01T08:30").toISOString());
+  assert.equal(card._draft, null);
+});
+
+test("a redraw keeps a half-typed amount", () => {
+  const card = make([["A", 100]]);
+  card._open = "sensor.p0";
+  card._draft = { amount: "7", unit: "gallons", when: "2026-07-01T08:30" };
+  card._render();
+  assert.match(html(card), /value="7"/);
+});

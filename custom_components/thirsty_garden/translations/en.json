@@ -1,0 +1,283 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up your garden",
+        "description": "Weather for your home location comes from Open-Meteo, so every sensor here is optional. Any you add replace the matching online values. You can change them later with the gear icon.",
+        "data": {
+          "temperature_sensor": "Outdoor temperature",
+          "humidity_sensor": "Outdoor humidity",
+          "wind_sensor": "Wind speed",
+          "rain_sensor": "Rain gauge",
+          "uv_sensor": "UV index",
+          "solar_sensor": "Solar radiation",
+          "hose_flow": "Hose flow rate",
+          "perenual_key": "Perenual API key"
+        },
+        "data_description": {
+          "rain_sensor": "A running total (including one that resets daily) or a rain rate.",
+          "solar_sensor": "If set, this is used instead of the UV index.",
+          "hose_flow": "Time how long your hose takes to fill a 5-gallon (19 L) bucket. 60 seconds is 5 gal/min; 30 seconds is 10 gal/min.",
+          "perenual_key": "Optional. Adds watering ratings for more species. Free keys are available at perenual.com."
+        }
+      }
+    },
+    "error": {
+      "rain_sensor_unsupported": "This sensor is neither a running total nor a rain rate. Pick one whose state class is total or total_increasing, or a rate such as mm/h.",
+      "no_history": "Home Assistant keeps no hourly history for this sensor, so it can't be used. Pick one that has a state class, or add state_class: measurement if it is a template or MQTT sensor."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Garden settings",
+        "description": "Weather for your home location comes from Open-Meteo, so every sensor here is optional. Any you add replace the matching online values.",
+        "data": {
+          "temperature_sensor": "Outdoor temperature",
+          "humidity_sensor": "Outdoor humidity",
+          "wind_sensor": "Wind speed",
+          "rain_sensor": "Rain gauge",
+          "uv_sensor": "UV index",
+          "solar_sensor": "Solar radiation",
+          "hose_flow": "Hose flow rate",
+          "perenual_key": "Perenual API key"
+        },
+        "data_description": {
+          "rain_sensor": "A running total (including one that resets daily) or a rain rate.",
+          "solar_sensor": "If set, this is used instead of the UV index.",
+          "hose_flow": "Time how long your hose takes to fill a 5-gallon (19 L) bucket. 60 seconds is 5 gal/min; 30 seconds is 10 gal/min.",
+          "perenual_key": "Optional. Adds watering ratings for more species. Free keys are available at perenual.com."
+        }
+      }
+    },
+    "error": {
+      "rain_sensor_unsupported": "This sensor is neither a running total nor a rain rate. Pick one whose state class is total or total_increasing, or a rate such as mm/h.",
+      "no_history": "Home Assistant keeps no hourly history for this sensor, so it can't be used. Pick one that has a state class, or add state_class: measurement if it is a template or MQTT sensor."
+    }
+  },
+  "config_subentries": {
+    "plant": {
+      "entry_type": "Plant",
+      "initiate_flow": {
+        "user": "Add plant",
+        "reconfigure": "Edit plant"
+      },
+      "step": {
+        "user": {
+          "title": "Find a plant",
+          "description": "Search the built-in list and iNaturalist.",
+          "data": {
+            "query": "Plant name"
+          },
+          "data_description": {
+            "query": "Common or scientific name, such as tomato or Echinacea purpurea."
+          }
+        },
+        "pick": {
+          "title": "Which one is it?",
+          "description": "If nothing fits, choose the closest generic type at the bottom.",
+          "data": {
+            "match": "Matches"
+          }
+        },
+        "details": {
+          "title": "About this plant",
+          "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).",
+          "data": {
+            "name": "Name",
+            "sun_start": "Sun reaches it from",
+            "sun_end": "Sun leaves it at",
+            "shade": "Light during those hours",
+            "location": "Where it grows",
+            "spread": "Plant width",
+            "pot": "Pot width",
+            "soil": "Soil",
+            "stage": "Age",
+            "water_need": "Water need",
+            "mulch": "Mulched",
+            "covered": "Sheltered from rain",
+            "emitters": "Drip emitters at this plant",
+            "emitter_flow": "Flow per emitter",
+            "days_since_water": "Days since it was last watered well"
+          },
+          "data_description": {
+            "sun_start": "Outside these hours the plant is treated as shaded.",
+            "spread": "Width of the foliage today, edge to edge. The value shown is a typical full-grown size, so lower it for a young tree. For a lawn or bed, the width of a circle covering the same area.",
+            "pot": "Only used for plants in pots.",
+            "emitters": "Leave at 0 if there is no drip line. Used to work out drip run time.",
+            "water_need": "Automatic uses the plant information above."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit plant",
+          "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).",
+          "data": {
+            "name": "Name",
+            "sun_start": "Sun reaches it from",
+            "sun_end": "Sun leaves it at",
+            "shade": "Light during those hours",
+            "location": "Where it grows",
+            "spread": "Plant width",
+            "pot": "Pot width",
+            "soil": "Soil",
+            "stage": "Age",
+            "water_need": "Water need",
+            "mulch": "Mulched",
+            "covered": "Sheltered from rain",
+            "emitters": "Drip emitters at this plant",
+            "emitter_flow": "Flow per emitter"
+          },
+          "data_description": {
+            "sun_start": "Outside these hours the plant is treated as shaded.",
+            "spread": "Width of the foliage today, edge to edge. The value shown is a typical full-grown size, so lower it for a young tree. For a lawn or bed, the width of a circle covering the same area.",
+            "pot": "Only used for plants in pots.",
+            "emitters": "Leave at 0 if there is no drip line. Used to work out drip run time.",
+            "water_need": "Automatic uses the plant information above."
+          }
+        }
+      },
+      "error": {
+        "empty_sun_window": "The end time must differ from the start time. For full shade, choose No direct sun instead."
+      },
+      "abort": {
+        "reconfigure_successful": "Plant updated."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "needs_water": {
+        "name": "Needs water",
+        "state": {
+          "on": "Yes",
+          "off": "No"
+        }
+      }
+    },
+    "button": {
+      "watered": {
+        "name": "Watered fully"
+      }
+    },
+    "sensor": {
+      "dryness": {
+        "name": "Dryness"
+      },
+      "water_amount": {
+        "name": "Water amount"
+      },
+      "hose_time": {
+        "name": "Hose time"
+      },
+      "next_watering": {
+        "name": "Next watering"
+      },
+      "plants_needing_water": {
+        "name": "Plants needing water",
+        "unit_of_measurement": "plants"
+      },
+      "weather_source": {
+        "name": "Weather source",
+        "state": {
+          "online": "Online only",
+          "local": "Your sensors, then online",
+          "waiting": "Some sensors have no recent data"
+        }
+      }
+    }
+  },
+  "selector": {
+    "shade": {
+      "options": {
+        "open": "Open sun",
+        "light": "Lightly filtered",
+        "dappled": "Dappled shade",
+        "none": "No direct sun"
+      }
+    },
+    "location": {
+      "options": {
+        "ground": "In the ground",
+        "raised": "Raised bed",
+        "pot": "Pot"
+      }
+    },
+    "soil": {
+      "options": {
+        "sand": "Sandy",
+        "loam": "Loam or average",
+        "clay": "Clay"
+      }
+    },
+    "stage": {
+      "options": {
+        "seedling": "Seedling",
+        "new": "Planted this season",
+        "established": "Established"
+      }
+    },
+    "water_need": {
+      "options": {
+        "auto": "Automatic",
+        "very_low": "Very low",
+        "low": "Low",
+        "moderate": "Moderate",
+        "high": "High",
+        "very_high": "Very high"
+      }
+    }
+  },
+  "services": {
+    "log_watering": {
+      "name": "Log watering",
+      "description": "Records that plants were watered. Without an amount, it counts as a full soak.",
+      "fields": {
+        "device_id": {
+          "name": "Plants",
+          "description": "The plants that were watered."
+        },
+        "gallons": {
+          "name": "Gallons",
+          "description": "Gallons given to each plant."
+        },
+        "liters": {
+          "name": "Liters",
+          "description": "Liters given to each plant."
+        },
+        "hose_minutes": {
+          "name": "Hose minutes",
+          "description": "Minutes of hose time for each plant."
+        },
+        "watered_at": {
+          "name": "Watered at",
+          "description": "When it happened. Defaults to now."
+        },
+        "drip_minutes": {
+          "name": "Drip minutes",
+          "description": "Minutes the drip line ran. Needs the plant's emitters to be filled in."
+        }
+      }
+    },
+    "undo_watering": {
+      "name": "Undo watering",
+      "description": "Removes the most recently logged watering.",
+      "fields": {
+        "device_id": {
+          "name": "Plants",
+          "description": "The plants to correct."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_plant": {
+      "message": "That device is not a plant in Thirsty Garden."
+    },
+    "no_emitters": {
+      "message": "Add the number of drip emitters to this plant first, using Edit plant."
+    },
+    "future": {
+      "message": "That time is in the future. Pick a time that has passed."
+    }
+  }
+}
