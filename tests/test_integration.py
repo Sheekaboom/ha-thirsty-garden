@@ -2,9 +2,10 @@
 
 from datetime import timedelta
 import re
-import time
+from unittest.mock import Mock
 
 import pytest
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -362,23 +363,42 @@ async def test_sidebar_page(hass, entry):
     def page():
         return hass.data.get("frontend_panels", {}).get("gardening")
 
-    assert page().sidebar_title == "Gardening"
+    first = page()
+    assert first.sidebar_title == "Gardening"
+    # Adding a plant reloads the integration. The page must not blink out, or
+    # Home Assistant sends whoever is viewing it to the Overview.
+    seen = []
+    hass.bus.async_listen("panels_updated", lambda _event: seen.append(page()))
+    await add(hass, entry, "tomato", name="T")
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert page() is first and not seen
+
     flows = hass.config_entries.options
     for wanted in (False, True):
         r = await flows.async_init(entry.entry_id)
         await flows.async_configure(r["flow_id"], {"sidebar": wanted, "hose_flow": 5})
         await hass.async_block_till_done()
         assert bool(page()) is wanted
-    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    assert page() is None
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    assert page()
+    await hass.config_entries.async_remove(entry.entry_id)
     assert page() is None
 
-    # a page someone else made at the same address is left alone
-    hass.data["frontend_panels"]["gardening"] = mine = object.__new__(type("P", (), {"component_name": "x"}))
-    await hass.config_entries.async_setup(entry.entry_id)
+
+async def test_page_of_someone_else_is_left_alone(hass, entry):
+    await hass.config_entries.async_remove(entry.entry_id)
+    mine = Mock(component_name="x")
+    hass.data["frontend_panels"]["gardening"] = mine
+    other = MockConfigEntry(domain=DOMAIN)
+    other.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(other.entry_id)
     await hass.async_block_till_done()
-    assert page() is mine and entry.state.value == "loaded"
-    await hass.config_entries.async_unload(entry.entry_id)
-    assert page() is mine
+    assert hass.data["frontend_panels"]["gardening"] is mine
+    await hass.config_entries.async_remove(other.entry_id)
+    assert hass.data["frontend_panels"]["gardening"] is mine
 
 
 async def test_station_without_uv_sensor(hass, entry, monkeypatch):
@@ -411,3 +431,45 @@ async def test_form_explains_midsummer_sun(hass, entry):
     hass.config.latitude = -34
     r = await flows.async_configure(r["flow_id"], {**r["data_schema"]({}), "sun_end": "08:00:00"})
     assert r["errors"] and r["description_placeholders"]["solstice"] == "December 21"
+
+
+async def test_group_of_trees(hass, entry):
+    """Nine plums in a hedge are one entry, watered and logged together."""
+    await add(hass, entry, "american plum", name="Plum hedge", days_since_water=30, count=9,
+              spread=96, spacing=48, trunk=2, emitters=2, emitter_flow=1)
+    data = next(iter(entry.subentries.values())).data
+    assert data["count"] == 9 and data["spacing_cm"] == pytest.approx(121.92)
+    assert data["trunk_cm"] == pytest.approx(5.08)
+    sensor, device = eid(hass, "Plum hedge", "dryness")
+    a = hass.states.get(sensor).attributes
+    assert a["count"] == 9 and a["trunk_guide_liters"] == pytest.approx(9 * 20 * 3.785, rel=0.01)
+    # 18 emitters at 1 gal/h
+    assert a["drip_minutes"][1] == pytest.approx(a["drip_gallons"][1] / 18 * 60, abs=1)
+    await hass.services.async_call(
+        DOMAIN, "log_watering", {"device_id": device, "drip_minutes": 60}, blocking=True)
+    assert hass.states.get(sensor).attributes["last_amount_liters"] == pytest.approx(18 * 3.785, rel=0.01)
+
+    # change the group later
+    sub = next(iter(entry.subentries.values()))
+    flows = hass.config_entries.subentries
+    r = await flows.async_init(
+        (entry.entry_id, "plant"), context={"source": "reconfigure", "subentry_id": sub.subentry_id})
+    same = r["data_schema"]({})
+    assert (same["count"], same["spacing"], same["trunk"]) == (9, 48, 2)
+    await flows.async_configure(r["flow_id"], {**same, "count": 8})
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor).attributes["count"] == 8
+
+
+async def test_trunk_is_only_asked_for_trees(hass, entry):
+    flows = hass.config_entries.subentries
+    for query, asked in (("tomato", False), ("honeycrisp", True), ("chokecherry", True)):
+        r = await flows.async_init((entry.entry_id, "plant"), context={"source": "user"})
+        r = await flows.async_configure(r["flow_id"], {"query": query})
+        r = await flows.async_configure(r["flow_id"], {"match": "local:0"})
+        assert ("trunk" in r["data_schema"]({})) is asked
+
+
+async def test_measurements_for_the_page(hass, entry):
+    w = hass.states.get("sensor.garden_plants_needing_water").attributes["weather_24h"]
+    assert w["evaporation_mm"] > 0 and w["measured"] == []

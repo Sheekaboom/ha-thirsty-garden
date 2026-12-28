@@ -27,7 +27,7 @@ from .const import (
     PAST_DAYS,
     SENSOR_KEYS,
 )
-from .model import HOUR, Hour
+from .model import HOUR, Hour, reference_et
 from .season import sun_day
 
 _LOGGER = logging.getLogger(__name__)
@@ -231,16 +231,43 @@ def merge(hours: list[Hour], local: Mapping[str, Mapping[int, float]]) -> None:
             hour.diffuse *= scale
 
 
-def summary(hours: list[Hour], now: float) -> dict[str, float]:
-    """Headline weather for the last 24 hours."""
-    recent = [h for h in hours if now - 24 * HOUR <= h.start and h.start + HOUR <= now]
+def summary(
+    hours: list[Hour], now: float, season: list[tuple[float, bool]]
+) -> dict[str, Any]:
+    """The measurements that matter most, for the page and for automations."""
+
+    def between(start: float, end: float) -> list[Hour]:
+        return [h for h in hours if start <= h.start and h.start + HOUR <= end]
+
+    recent = between(now - 24 * HOUR, now)
     if not recent:
         return {}
+    # Two extra days settle the cloudiness that nights are estimated from.
+    evaporation, clear = 0.0, 0.7
+    for h in between(now - 72 * HOUR, now):
+        et, clear = reference_et(
+            h.temp, h.rh, h.wind, h.direct + h.diffuse, h.direct + h.diffuse, h.toa, clear
+        )
+        if h.start >= recent[0].start:
+            evaporation += et
+    last = recent[-1]
+    three_weeks = between(now - 504 * HOUR, now)
+    ahead = [h for h in hours if now < h.start + HOUR <= now + 48 * HOUR]
     return {
         "high_c": round(max(h.temp for h in recent), 1),
         "low_c": round(min(h.temp for h in recent), 1),
-        "rain_mm": round(sum(h.rain for h in recent), 1),
+        "humidity": round(sum(h.rh for h in recent) / len(recent)),
+        "wind_ms": round(sum(h.wind for h in recent) / len(recent), 1),
         "uv_max": round(max(h.uv for h in recent), 1),
+        "evaporation_mm": round(evaporation, 1),
+        "rain_mm": round(sum(h.rain for h in recent), 1),
+        "rain_7d_mm": round(sum(h.rain for h in between(now - 168 * HOUR, now)), 1),
+        "rain_next_48h_mm": round(sum(h.rain * h.rain_prob / 100 for h in ahead), 1),
+        "soil_c": None if last.soil_c is None else round(last.soil_c, 1),
+        "snow_cm": round(last.snow_m * 100, 1),
+        "day_hours": round(last.day_hours, 1),
+        "mean_3_weeks_c": round(sum(h.temp for h in three_weeks) / len(three_weeks), 1),
+        "dormant": season[hours.index(last)][1],
     }
 
 

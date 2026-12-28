@@ -1,0 +1,143 @@
+{
+ "entry": {
+  "created_at": "2026-12-28T02:48:32.360264+00:00",
+  "data": {},
+  "disabled_by": null,
+  "discovery_keys": {},
+  "domain": "thirsty_garden",
+  "entry_id": "01MAX8SCB8PQJFG1H8JH89P1ME",
+  "minor_version": 1,
+  "modified_at": "2026-12-28T02:48:32.474019+00:00",
+  "options": {
+   "hose_lpm": 18.92705892,
+   "sidebar": true
+  },
+  "pref_disable_new_entities": false,
+  "pref_disable_polling": false,
+  "source": "user",
+  "subentries": [
+   {
+    "data": {
+     "baseline_ts": 1797389312,
+     "covered": false,
+     "emitter_lph": 3.785411784,
+     "emitters": 2,
+     "location": "ground",
+     "mulch": false,
+     "pot_cm": 30.48,
+     "shade": "open",
+     "soil": "loam",
+     "species": {
+      "basis": "FAO-56",
+      "category": "vegetable",
+      "evergreen": false,
+      "kc": 1.15,
+      "name": "Tomato",
+      "p": 0.4,
+      "root_m": 0.7,
+      "scientific": "Solanum lycopersicum",
+      "source": "Built-in list",
+      "spread_cm": 60,
+      "sun": "full"
+     },
+     "spread_cm": 60.96,
+     "stage": "established",
+     "sun_end": "18:00:00",
+     "sun_start": "08:00:00",
+     "water_need": "auto"
+    },
+    "subentry_id": "01MAX8SCCY6QPAXMKW2FTB3R81",
+    "subentry_type": "plant",
+    "title": "Tomato",
+    "unique_id": null
+   },
+   {
+    "data": {
+     "baseline_ts": 1798339712,
+     "covered": false,
+     "emitter_lph": 3.785411784,
+     "emitters": 0,
+     "location": "ground",
+     "mulch": false,
+     "pot_cm": 30.48,
+     "shade": "open",
+     "soil": "loam",
+     "species": {
+      "basis": "FAO-56",
+      "category": "fruit tree",
+      "evergreen": false,
+      "kc": 0.95,
+      "name": "Honeycrisp apple",
+      "p": 0.5,
+      "root_m": 1.0,
+      "scientific": "Malus domestica 'Honeycrisp'",
+      "source": "Built-in list",
+      "spread_cm": 350,
+      "sun": "full"
+     },
+     "spread_cm": 243.84,
+     "stage": "established",
+     "sun_end": "18:00:00",
+     "sun_start": "08:00:00",
+     "water_need": "auto"
+    },
+    "subentry_id": "01MAX8SCDVMCW06NCVHTQMDBEJ",
+    "subentry_type": "plant",
+    "title": "Honeycrisp apple",
+    "unique_id": null
+   },
+   {
+    "data": {
+     "baseline_ts": 1798339712,
+     "covered": false,
+     "emitter_lph": 3.785411784,
+     "emitters": 0,
+     "location": "ground",
+     "mulch": false,
+     "pot_cm": 30.48,
+     "shade": "open",
+     "soil": "loam",
+     "species": {
+      "basis": "estimate",
+      "category": "perennial",
+      "evergreen": true,
+      "kc": 0.25,
+      "name": "Lavender",
+      "p": 0.6,
+      "root_m": 0.6,
+      "scientific": "Lavandula angustifolia",
+      "source": "Built-in list",
+      "spread_cm": 60,
+      "sun": "full"
+     },
+     "spread_cm": 60.96,
+     "stage": "established",
+     "sun_end": "18:00:00",
+     "sun_start": "08:00:00",
+     "water_need": "auto"
+    },
+    "subentry_id": "01MAX8SCETM6VZZ0DX1E0BPZ8R",
+    "subentry_type": "plant",
+    "title": "Lavender",
+    "unique_id": null
+   }
+  ],
+  "title": "Garden",
+  "unique_id": null,
+  "version": 1
+ },
+ "log": {
+  "data": {
+   "01MAX8SCCY6QPAXMKW2FTB3R81": [
+    {
+     "eff": 0.9,
+     "liters": 3.785411784,
+     "ts": 1798426114.482909
+    }
+   ]
+  },
+  "key": "thirsty_garden.01MAX8SCB8PQJFG1H8JH89P1ME",
+  "minor_version": 1,
+  "version": 1
+ }
+}

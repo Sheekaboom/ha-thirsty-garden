@@ -26,9 +26,29 @@ The plant's figures are stored when you add it, so nothing is looked up again la
 
 Built-in trees include apple (with Granny Smith and Honeycrisp), pear, peach, apricot, plum, American plum, cherry, tart cherry, chokecherry, crabapple (with Prairifire), serviceberry, hawthorn, maple, oak, aspen, birch, linden, elm, ash, hackberry, honey locust, cottonwood, pine and spruce.
 
+- **Enter the trunk diameter** if you can. Measure 6 inches (15 cm) above the ground, or 12 inches (30 cm) up for a trunk thicker than 4 inches (10 cm). Winter watering is then 10 gallons per inch of trunk, the rule used by [Colorado State University Extension](https://extension.colostate.edu/topic-areas/yard-garden/fall-and-winter-watering-7-211). Without it, the amount is estimated from the width.
+- In the growing season, amounts still come from the weather, the soil and the width. The trunk rule is shown next to them for comparison.
 - **Set the width of the tree today.** The form suggests a full-grown size, and gallons rise with the square of the width.
 - Choose **Planted this season** for a new tree.
 - Established trees need large amounts far apart. A drip line or soaker hose suits this better than a hose.
+
+## Groups
+
+For plants that are watered together, such as a hedge, add them once and set **Number of plants**. The group has one row, one status and one watering log.
+
+```mermaid
+flowchart LR
+    A["Number of plants: 9<br/>Width of one plant: 8 ft"] --> B{"Space between plants<br/>less than their width?"}
+    B -->|"No, or left at 0"| C["9 separate circles of soil"]
+    B -->|"Yes, for example 4 ft"| D["One shared strip of soil<br/>so less water in total"]
+    C --> E["Amount for the whole group,<br/>and per plant"]
+    D --> E
+```
+
+- Width, trunk diameter, pot width and drip emitters are for **one** plant. Use the average.
+- Amounts, hose time and what you log are for the **whole group**. Drip minutes are the time the line runs.
+- Set the spacing for a hedge. Without it, overlapping plants are counted as if each had its own soil, which is too much water.
+- Only group plants with the same kind, sun and soil.
 
 ## Settings
 
@@ -37,7 +57,9 @@ Built-in trees include apple (with Granny Smith and Honeycrisp), pear, peach, ap
 | Sun reaches it from / leaves it at | Direct sun around the summer solstice. The form shows the longest possible day at your location. See [Sun and shade](how-it-works.md#sun-and-shade) |
 | Light during those hours | Open, lightly filtered, dappled or none |
 | Where it grows | Ground, raised bed or pot |
-| Plant width, pot width | Pot width is used only for pots |
+| Number of plants, space between them | See [Groups](#groups) |
+| Width of one plant, one pot | Pot width is used only for pots |
+| Trunk diameter | Trees only. See [Trees](#trees) |
 | Soil, age, mulch | |
 | Water need | Leave on Automatic, or override it if the advice is always too much or too little |
 | Sheltered from rain | For plants under eaves or a porch |

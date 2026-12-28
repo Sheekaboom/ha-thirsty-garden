@@ -52,7 +52,8 @@ WINTER_DAYS = 28
 WINTER_DAYS_TENDER = 15
 WINTER_MM = 25.0
 WINTER_RAIN_MM = 12.0  # rain or melted snow that replaces a winter watering
-WINTER_TREE_L_PER_M = 56.0  # 10 gal per inch of trunk, about 4.5 gal/ft of width
+WINTER_TREE_L_PER_M = 56.0  # when the trunk is unknown, about 4.5 gal/ft of width
+TRUNK_L_PER_CM = 37.854 / 2.54  # 10 gallons per inch of trunk diameter
 NO_WINTER_WATER = {"vegetable", "annual", "herb", "tropical", "succulent"}
 TREES = {"tree", "fruit tree"}
 
@@ -88,6 +89,9 @@ class Plant:
     spread_cm: float
     evergreen: bool = False
     category: str = "perennial"
+    count: int = 1  # plants watered together as one group
+    spacing_cm: float = 0.0  # trunk to trunk within a group; 0 if not touching
+    trunk_cm: float = 0.0  # 0 if unknown
     # When direct sun starts and ends, as a share of the day (0 is sunrise, 1 is
     # sunset). A share, not a clock time, so that it holds in every season.
     sun_from: float = 0.0
@@ -102,9 +106,23 @@ class Plant:
 
     @property
     def area_m2(self) -> float:
-        """Soil area that supplies the plant."""
-        d = (self.pot_cm if self.location == "pot" else self.spread_cm) / 100
-        return math.pi / 4 * max(d, 0.05) ** 2
+        """Soil area that supplies the plant, or the whole group."""
+        pot = self.location == "pot"
+        width = max(0.05, (self.pot_cm if pot else self.spread_cm) / 100)
+        each = math.pi / 4 * width**2
+        if pot or not 0 < self.spacing_cm / 100 < width:
+            return each * self.count
+        # Plants in a hedge share soil: a strip as wide as one plant, with
+        # rounded ends, holds less than separate circles would.
+        strip = (self.count - 1) * self.spacing_cm / 100 * width + each
+        return min(each * self.count, strip)
+
+    @property
+    def trunk_l(self) -> float | None:
+        """Rule of thumb for one deep watering of a tree or group, delivered."""
+        if self.category not in TREES or self.trunk_cm <= 0:
+            return None
+        return TRUNK_L_PER_CM * self.trunk_cm * self.count
 
     @property
     def depth_m(self) -> float:
@@ -145,7 +163,10 @@ class Plant:
         """Water the roots should get from one winter watering, in litres."""
         amount = WINTER_MM * self.area_m2
         if self.category in TREES and self.location != "pot":
-            amount = min(amount, WINTER_TREE_L_PER_M * self.spread_cm / 100)
+            if self.trunk_l:
+                return self.trunk_l * DRIP_EFFICIENCY
+            by_width = WINTER_TREE_L_PER_M * self.spread_cm / 100 * self.count
+            amount = min(amount, by_width)
         return amount
 
     @property
@@ -427,7 +448,9 @@ def assess(
             ratio = dry
             due = now + max(0.0, 1 - dry) * plant.winter_days * 86400
             enough = 0.6 * WINTER_RAIN_MM
-        need = max(need, plant.winter_l)
+        # A dormant plant needs its roots kept alive, not a full refill, unless
+        # the soil itself has become too dry.
+        need = plant.winter_l if deficit < ready else max(need, plant.winter_l)
 
     urgent = need > 0 and deficit >= ready + 0.5 * (total - ready)
     if dormant and not plant.winter_water:

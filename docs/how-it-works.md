@@ -116,7 +116,7 @@ Roots of trees, shrubs, perennials and lawns can dry out and die in a dry winter
 | Evergreens, seedlings and plants added this season | After 15 dry days |
 | What resets the count | About 12 mm (half an inch) of rain or melted snow, or most of a winter watering |
 | Amount for shrubs, perennials and lawns | 25 mm (1 inch) over the plant's width: about 5 gallons for a 3 ft shrub, 19 for a 6 ft one |
-| Amount for trees | About 4.5 gallons per foot of width, which approximates 10 gallons per inch of trunk |
+| Amount for trees | 10 gallons per inch of trunk diameter. If you did not enter it, about 4.5 gallons per foot of width |
 
 For a dormant plant, **Dryness** shows how much of that dry spell has passed, not how dry the soil is.
 

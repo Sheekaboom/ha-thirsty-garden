@@ -46,7 +46,7 @@ class ThirstyGardenPanel extends HTMLElement {
     this._menu.addEventListener("click", () =>
       this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })));
     this._card = document.createElement("thirsty-garden-card");
-    this._card.setConfig({ title: "Plants" });
+    this._card.setConfig({ title: "Plants", weather: true });
     this._card.hass = this._hass;
     root.querySelector("main").append(this._card);
     this._update();

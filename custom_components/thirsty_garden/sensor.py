@@ -31,7 +31,9 @@ from .coordinator import (
     GardenConfigEntry,
     GardenCoordinator,
     clock_to_hours,
+    drip_flow,
     longest_day,
+    plant_from_data,
 )
 from .entity import PlantEntity
 from .model import RANGE, Result, hue
@@ -130,7 +132,8 @@ class DrynessSensor(PlantSensor):
         r, data = self.result, self.settings
         species = data["species"]
         lpm = self.coordinator.hose_lpm
-        emitters = data["emitters"] * data["emitter_lph"]
+        emitters = drip_flow(data)
+        guide = plant_from_data(data, longest_day(self.hass)).trunk_l
         sun = longest_day(self.hass).sun_hours(
             clock_to_hours(data["sun_start"]), clock_to_hours(data["sun_end"])
         )
@@ -140,6 +143,9 @@ class DrynessSensor(PlantSensor):
             "dormant": r.dormant,
             "needs_water": r.needs_water,
             "hue": hue(r.ratio),
+            "count": data["count"],
+            "trunk_cm": round(data["trunk_cm"], 1) if guide else None,
+            "trunk_guide_liters": round(guide, 1) if guide else None,
             "soil_water_percent": round(r.soil_percent),
             "drip_gallons": _band(r.drip_l / LITERS_PER_GALLON),
             "drip_liters": _band(r.drip_l),
@@ -185,7 +191,9 @@ class GardenSensor(CoordinatorEntity[GardenCoordinator], SensorEntity):
 
 
 class ThirstyCount(GardenSensor):
-    """How many plants need water, driest first."""
+    """How many plants or groups need water, driest first."""
+
+    _unrecorded_attributes = frozenset({"weather_24h"})
 
     _attr_translation_key = "plants_needing_water"
     _attr_state_class = SensorStateClass.MEASUREMENT

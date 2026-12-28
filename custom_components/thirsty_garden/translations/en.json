@@ -93,27 +93,33 @@
           "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).\n\nFor the sun times, picture the longest day of the year, around {solstice}. Your location then gets at most {max_hours} hours of sun, from about {sunrise} to {sunset}. A rough guess is fine; other seasons are worked out from it.",
           "data": {
             "name": "Name",
+            "count": "Number of plants",
             "sun_start": "Sun reaches it from (midsummer)",
             "sun_end": "Sun leaves it at (midsummer)",
             "shade": "Light during those hours",
             "location": "Where it grows",
-            "spread": "Plant width",
-            "pot": "Pot width",
+            "spread": "Width of one plant",
+            "spacing": "Space between plants",
+            "pot": "Width of one pot",
             "soil": "Soil",
             "stage": "Age",
             "water_need": "Water need",
             "mulch": "Mulched",
             "covered": "Sheltered from rain",
-            "emitters": "Drip emitters at this plant",
+            "emitters": "Drip emitters per plant",
             "emitter_flow": "Flow per emitter",
-            "days_since_water": "Days since it was last watered well"
+            "days_since_water": "Days since it was last watered well",
+            "trunk": "Trunk diameter"
           },
           "data_description": {
             "sun_start": "Outside these hours the plant is treated as shaded.",
             "spread": "Width of the foliage today, edge to edge. The value shown is a typical full-grown size, so lower it for a young tree. For a lawn or bed, the width of a circle covering the same area.",
             "pot": "Only used for plants in pots.",
             "emitters": "Leave at 0 if there is no drip line. Used to work out drip run time.",
-            "water_need": "Automatic uses the plant information above."
+            "water_need": "Automatic uses the plant information above.",
+            "count": "More than 1 makes a group that is watered together, such as a hedge. Amounts are for the whole group.",
+            "spacing": "For groups: distance from one stem to the next. Leave at 0 if the plants do not touch.",
+            "trunk": "Measure 6 inches (15 cm) above the ground, or 12 inches (30 cm) up if it is thicker than 4 inches (10 cm). In a group, use the average. Leave at 0 if unknown."
           }
         },
         "reconfigure": {
@@ -121,26 +127,32 @@
           "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).\n\nFor the sun times, picture the longest day of the year, around {solstice}. Your location then gets at most {max_hours} hours of sun, from about {sunrise} to {sunset}. A rough guess is fine; other seasons are worked out from it.",
           "data": {
             "name": "Name",
+            "count": "Number of plants",
             "sun_start": "Sun reaches it from (midsummer)",
             "sun_end": "Sun leaves it at (midsummer)",
             "shade": "Light during those hours",
             "location": "Where it grows",
-            "spread": "Plant width",
-            "pot": "Pot width",
+            "spread": "Width of one plant",
+            "spacing": "Space between plants",
+            "pot": "Width of one pot",
             "soil": "Soil",
             "stage": "Age",
             "water_need": "Water need",
             "mulch": "Mulched",
             "covered": "Sheltered from rain",
-            "emitters": "Drip emitters at this plant",
-            "emitter_flow": "Flow per emitter"
+            "emitters": "Drip emitters per plant",
+            "emitter_flow": "Flow per emitter",
+            "trunk": "Trunk diameter"
           },
           "data_description": {
             "sun_start": "Outside these hours the plant is treated as shaded.",
             "spread": "Width of the foliage today, edge to edge. The value shown is a typical full-grown size, so lower it for a young tree. For a lawn or bed, the width of a circle covering the same area.",
             "pot": "Only used for plants in pots.",
             "emitters": "Leave at 0 if there is no drip line. Used to work out drip run time.",
-            "water_need": "Automatic uses the plant information above."
+            "water_need": "Automatic uses the plant information above.",
+            "count": "More than 1 makes a group that is watered together, such as a hedge. Amounts are for the whole group.",
+            "spacing": "For groups: distance from one stem to the next. Leave at 0 if the plants do not touch.",
+            "trunk": "Measure 6 inches (15 cm) above the ground, or 12 inches (30 cm) up if it is thicker than 4 inches (10 cm). In a group, use the average. Leave at 0 if unknown."
           }
         }
       },
@@ -256,15 +268,15 @@
         },
         "gallons": {
           "name": "Gallons",
-          "description": "Gallons given to each plant."
+          "description": "Gallons given to each plant, or in total to each group."
         },
         "liters": {
           "name": "Liters",
-          "description": "Liters given to each plant."
+          "description": "Liters given to each plant, or in total to each group."
         },
         "hose_minutes": {
           "name": "Hose minutes",
-          "description": "Minutes of hose time for each plant."
+          "description": "Minutes of hose time for each plant, or in total for each group."
         },
         "watered_at": {
           "name": "Watered at",

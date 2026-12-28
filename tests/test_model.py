@@ -8,7 +8,7 @@ from custom_components.thirsty_garden.model import (
     Hour, Plant, Watering, assess, hue, reference_et, seasons, sun_share,
 )
 from custom_components.thirsty_garden.season import summer_solstice, sun_day
-from custom_components.thirsty_garden.weather import merge, parse_open_meteo
+from custom_components.thirsty_garden.weather import merge, parse_open_meteo, summary
 
 TOMATO = dict(kc=1.15, root_m=0.7, p=0.4, spread_cm=60, category="vegetable")
 APPLE = dict(kc=0.95, root_m=1.0, p=0.5, spread_cm=244, category="fruit tree")
@@ -221,3 +221,59 @@ def test_snow_and_soil_values_are_optional(payload):
     data["hourly"]["soil_temperature_6cm"] = [None] * len(data["hourly"]["time"])
     hour = parse_open_meteo(data, 0, 0)[0]
     assert hour.snow_m == 0 and hour.soil_c is None
+
+
+# --- groups and trunks
+
+
+def test_group_multiplies_amounts_but_not_dryness(payload):
+    one, nine = (run(Plant(**APPLE, count=n), payload, days=10) for n in (1, 9))
+    assert nine.ratio == pytest.approx(one.ratio)
+    assert nine.need_l == pytest.approx(9 * one.need_l)
+
+
+def test_group_watering_is_shared(payload):
+    """The same share of the need has the same effect, whatever the group size."""
+    results = []
+    for n in (1, 9):
+        plant = Plant(**APPLE, count=n)
+        half = run(plant, payload, days=10).drip_l / 2
+        results.append(run(plant, payload, days=10, waterings=[Watering(JULY - 60, half)]).ratio)
+    assert results[0] == pytest.approx(results[1])
+
+
+def test_hedge_shares_soil():
+    alone = Plant(**APPLE).area_m2
+    row = {gap: Plant(**APPLE, count=9, spacing_cm=gap).area_m2 for gap in (0, 60, 122, 244, 500)}
+    # 8 gaps of 1.22 m, 2.44 m wide, plus one full circle for the two ends
+    assert row[122] == pytest.approx(8 * 1.22 * 2.44 + alone)
+    assert alone < row[60] < row[122] < row[244] == row[500] == row[0] == pytest.approx(9 * alone)
+    pots = Plant(**TOMATO, location="pot", count=4, spacing_cm=5)
+    assert pots.area_m2 == pytest.approx(4 * Plant(**TOMATO, location="pot").area_m2)
+
+
+def test_trunk_sets_the_winter_amount(payload):
+    """CSU Extension: 10 gallons per inch of trunk diameter."""
+    mild = dict(days=60, now=JANUARY, temp=2)
+    for inches in (2, 5):
+        r = run(Plant(**APPLE, trunk_cm=inches * 2.54), payload, **mild)
+        assert r.needs_water and r.drip_l / 3.785 == pytest.approx(10 * inches, rel=0.01)
+    nine = run(Plant(**APPLE, trunk_cm=2.54, count=9), payload, **mild)
+    assert nine.drip_l / 3.785 == pytest.approx(90, rel=0.01)
+    shrub = Plant(kc=0.5, root_m=0.6, p=0.5, spread_cm=90, category="shrub", trunk_cm=10)
+    assert shrub.trunk_l is None
+
+
+def test_trunk_does_not_change_the_growing_season(payload):
+    plain, measured = (run(Plant(**APPLE, trunk_cm=t), payload, days=10) for t in (0, 8))
+    assert plain == measured
+
+
+def test_weather_summary(payload):
+    hours = parse_open_meteo(
+        payload(JULY, rain={-3: 2.0, -50: 5.0, -400: 9.0, 10: 4.0}, **HOME), 40, -100)
+    w = summary(hours, JULY, seasons(hours))
+    assert (w["rain_mm"], w["rain_7d_mm"], w["rain_next_48h_mm"]) == (2, 7, 4)
+    assert 5 < w["evaporation_mm"] < 10 and w["day_hours"] == pytest.approx(14.8, abs=0.2)
+    assert w["low_c"] < 20 < w["high_c"] and w["humidity"] == 40 and w["dormant"] is False
+    assert summary([], JULY, []) == {}

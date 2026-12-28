@@ -19,6 +19,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from .const import (
     CONF_SIDEBAR,
@@ -28,7 +29,12 @@ from .const import (
     PANEL_PATH,
     VERSION,
 )
-from .coordinator import GardenConfigEntry, GardenCoordinator
+from .coordinator import (
+    GardenConfigEntry,
+    GardenCoordinator,
+    drip_flow,
+    plant_settings,
+)
 from .model import DRIP_EFFICIENCY, HOSE_EFFICIENCY
 
 FILES = Path(__file__).parent / "www"
@@ -42,6 +48,7 @@ def _finite(value: float) -> float:
     return value
 
 
+PAGE_ADDED: HassKey[bool] = HassKey(f"{DOMAIN}_page_added")
 _LOGGER = logging.getLogger(__name__)
 
 CARD_URL = f"/{DOMAIN}/thirsty-garden-card.js"
@@ -117,8 +124,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 liters = call.data["hose_minutes"] * coordinator.hose_lpm
                 efficiency = HOSE_EFFICIENCY
             elif "drip_minutes" in call.data:
-                data = coordinator.subentries[plant_id].data
-                flow = data["emitters"] * data["emitter_lph"]
+                flow = drip_flow(plant_settings(coordinator.subentries[plant_id]))
                 if not flow:
                     raise ServiceValidationError(
                         translation_domain=DOMAIN, translation_key="no_emitters"
@@ -149,7 +155,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: GardenConfigEntry) -> bo
 
 async def _async_add_page(hass: HomeAssistant, entry: GardenConfigEntry) -> None:
     """Put the Gardening page in the sidebar."""
+    # The page stays while the integration reloads, which happens whenever a plant
+    # is added or edited. Taking it away would throw anyone viewing it out.
     if not entry.options.get(CONF_SIDEBAR, True):
+        _remove_page(hass)
+        return
+    if hass.data.get(PAGE_ADDED):
         return
     try:
         await async_register_panel(
@@ -168,9 +179,13 @@ async def _async_add_page(hass: HomeAssistant, entry: GardenConfigEntry) -> None
             PANEL_PATH,
         )
         return
-    entry.async_on_unload(
-        lambda: async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
-    )
+    hass.data[PAGE_ADDED] = True
+
+
+def _remove_page(hass: HomeAssistant) -> None:
+    """Take the page away, if it is ours."""
+    if hass.data.pop(PAGE_ADDED, False):
+        async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
 
 
 async def _async_reload(hass: HomeAssistant, entry: GardenConfigEntry) -> None:
@@ -179,9 +194,13 @@ async def _async_reload(hass: HomeAssistant, entry: GardenConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: GardenConfigEntry) -> bool:
     """Stop."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded and entry.disabled_by:
+        _remove_page(hass)
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: GardenConfigEntry) -> None:
-    """Delete the watering log."""
+    """Delete the watering log and the page."""
+    _remove_page(hass)
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()

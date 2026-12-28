@@ -57,6 +57,11 @@ const STYLE = `
     padding:0 10px; border:1px solid var(--divider-color); border-radius:8px;
     color:var(--primary-text-color); background:var(--card-background-color); }
   form input[name=amount] { width:90px; }
+  .weather { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+  .tile { padding:10px 14px; }
+  .source { margin:8px 8px 14px; }
+  .tile .value { font-size:19px; overflow-wrap:anywhere; }
+  .tile .extra { margin-top:2px; }
   form .actions { margin-top:0; }
   .empty { padding:8px 16px 20px; }
 `;
@@ -74,6 +79,7 @@ class ThirstyGardenCard extends HTMLElement {
     // Redraw only when a plant changed, so taps are never interrupted.
     const key = this._plants()
       .map((p) => `${p.id}|${p.name}|${p.state.last_updated}`)
+      .concat(this._garden()?.last_updated)
       .join();
     const typing = this.shadowRoot?.activeElement?.closest("form");
     if (key !== this._key && !typing) {
@@ -106,13 +112,52 @@ class ThirstyGardenCard extends HTMLElement {
     );
   }
 
+  _garden() {
+    const { states, entities } = this._hass;
+    const found = Object.values(entities)
+      .find((e) => e.platform === "thirsty_garden" && e.translation_key === "plants_needing_water");
+    return found && states[found.entity_id];
+  }
+
+  _temp(c) {
+    const f = this._hass.config.unit_system.temperature === "°F";
+    return `${Math.round(f ? c * 1.8 + 32 : c)}°`;
+  }
+
+  // The measurements behind the advice. Shown on the Gardening page.
+  _weather() {
+    const w = this._garden()?.attributes.weather_24h;
+    if (!this._config.weather || !w || w.high_c == null || w.evaporation_mm == null) return "";
+    const names = { rain: "rain", temperature: "temperature", humidity: "humidity", wind: "wind", uv: "UV", solar: "sunlight" };
+    const measured = Object.keys(names).filter((k) => (w.measured || []).includes(k)).map((k) => names[k]);
+    const source = !measured.length ? "Measurements from Open-Meteo."
+      : measured.length >= 5 ? "Measured by your sensors. Forecast and soil from Open-Meteo."
+        : `From your sensors: ${measured.join(", ")}. The rest from Open-Meteo.`;
+    const wind = this._us() ? `${Math.round(w.wind_ms * 2.237)} mph` : `${Math.round(w.wind_ms * 3.6)} km/h`;
+    const ground = [];
+    if (w.soil_c != null) ground.push(`soil ${this._temp(w.soil_c)}`);
+    if (w.snow_cm >= 1) ground.push(`${this._us() ? `${(w.snow_cm / 2.54).toFixed(1)} in` : `${Math.round(w.snow_cm)} cm`} of snow`);
+    const tiles = [
+      ["Rain, last 7 days", this._rain(w.rain_7d_mm), `Next 2 days: ${this._rain(w.rain_next_48h_mm)}`],
+      ["Evaporation, last 24 h", this._rain(w.evaporation_mm), "What a lawn would use"],
+      ["Temperature, last 24 h", `${this._temp(w.low_c)} to ${this._temp(w.high_c)}`, `3-week average ${this._temp(w.mean_3_weeks_c)}`],
+      ["Sun, last 24 h", `UV ${Math.round(w.uv_max)} at peak`, `${w.day_hours} hours of daylight`],
+      ["Air, last 24 h", `${Math.round(w.humidity)}% humidity`, `Wind ${wind}`],
+      ["Season", w.dormant ? "Dormant" : "Growing", ground.length ? ground.join(", ").replace(/^s/, "S") : ""],
+    ];
+    return `<div class="weather">${tiles
+      .map(([label, value, extra]) => `<ha-card class="tile"><div class="label">${esc(label)}</div>
+        <div class="value">${esc(value)}</div><div class="extra">${esc(extra)}</div></ha-card>`)
+      .join("")}</div><div class="extra source">${esc(source)}</div>`;
+  }
+
   _us() {
     return this._hass.config.unit_system.volume === "gal";
   }
 
-  _volume(a) {
+  _volume(a, share = 1) {
     const us = this._us();
-    const [lo, hi] = us ? a.drip_gallons : a.drip_liters;
+    const [lo, hi] = (us ? a.drip_gallons : a.drip_liters).map((n) => n / share);
     const f = (n) => (n < 10 ? n.toFixed(1) : String(Math.round(n)));
     const unit = us ? "gal" : "L";
     if (hi < 0.1) return `Under 0.1 ${unit}`;
@@ -166,7 +211,7 @@ class ThirstyGardenCard extends HTMLElement {
   }
 
   _rain(mm) {
-    return this._us() ? `${(mm / 25.4).toFixed(2)} in` : `${mm} mm`;
+    return this._us() ? `${(mm / 25.4).toFixed(2)} in` : `${Number(mm)} mm`;
   }
 
   _detail(p) {
@@ -191,12 +236,16 @@ class ThirstyGardenCard extends HTMLElement {
     const info = link(a.info_url);
     const drip = a.drip_minutes
       ? `<div class="extra">${this._time(a.drip_minutes)} on your emitters</div>` : "";
+    const count = Number(a.count) || 1;
+    const each = count > 1 ? `<div class="extra">${this._volume(a, count)} per plant</div>` : "";
+    if (a.trunk_guide_liters && !asleep && !a.dormant)
+      notes.push(`Rule of thumb for ${count > 1 ? "these trunks" : "this trunk"}:${this._amount(a.trunk_guide_liters).replace(/[()]/g, "")} per deep watering.`);
     return `<div class="detail">
       ${photo ? `<img class="photo" src="${esc(photo)}" alt="${esc(a.species)}" loading="lazy" referrerpolicy="no-referrer">` : ""}
       ${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}
       ${asleep || (full && !a.dormant) ? "" : `<div class="figures">
-        <div><div class="label">Drip at the base</div><div class="value">${this._volume(a)}</div>${drip}</div>
-        <div><div class="label">With a hose</div><div class="value">${this._time(a.hose_minutes)}</div></div>
+        <div><div class="label">Drip at the base${count > 1 ? `, all ${count}` : ""}</div><div class="value">${this._volume(a)}</div>${each}${drip}</div>
+        <div><div class="label">With a hose${count > 1 ? `, all ${count}` : ""}</div><div class="value">${this._time(a.hose_minutes)}</div></div>
       </div>`}
       ${a.dormant ? "" : `<div class="label">Soil water left: ${Number(a.soil_water_percent)}%</div>
       <div class="bar"><i style="width:${Number(a.soil_water_percent)}%"></i></div>`}
@@ -228,7 +277,7 @@ class ThirstyGardenCard extends HTMLElement {
       ...(p.a.has_emitters ? [["drip_minutes", "minutes on drip"]] : []),
     ];
     return `<form data-device="${esc(p.device)}">
-      <label>Amount<input name="amount" type="number" inputmode="decimal" min="0.1" step="any" required value="${esc(d.amount)}"></label>
+      <label>Amount${p.a.count > 1 ? ` for all ${Number(p.a.count)}` : ""}<input name="amount" type="number" inputmode="decimal" min="0.1" step="any" required value="${esc(d.amount)}"></label>
       <label>Measured in<select name="unit">${units
         .map(([v, t]) => `<option value="${v}"${v === d.unit ? " selected" : ""}>${t}</option>`)
         .join("")}</select></label>
@@ -256,13 +305,13 @@ class ThirstyGardenCard extends HTMLElement {
         return `<li style="--c:${p.a.status === "dormant" ? "hsl(210 8% 60%)" : `hsl(${Number(p.a.hue)} 65% 45%)`}">
           <button class="row" data-row="${esc(p.id)}" aria-expanded="${open}">
             <span class="dot"></span>
-            <span><div class="name">${esc(p.name)}</div><div class="sub">${esc(this._summary(p.a))}</div></span>
+            <span><div class="name">${esc(p.name)}${p.a.count > 1 ? ` <span class="count">× ${Number(p.a.count)}</span>` : ""}</div><div class="sub">${esc(this._summary(p.a))}</div></span>
             <span class="amount">${p.a.needs_water ? this._volume(p.a) : ""}</span>
           </button>${open ? this._detail(p) : ""}</li>`;
       })
       .join("");
     const count = need ? `${need} to water` : "Nothing to water";
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style>${this._weather()}<ha-card>
       <div class="head"><h2>${esc(this._config.title)}</h2>
         ${plants.length ? `<span class="count">${count}</span>` : ""}</div>
       ${plants.length ? `<ul>${rows}</ul>`

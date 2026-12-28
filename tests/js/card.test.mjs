@@ -139,3 +139,50 @@ test("a winter drink is explained", () => {
   assert.match(html(card), /needs a winter watering/);
   assert.match(html(card), /Drip at the base/);
 });
+
+const weather = {
+  high_c: 30, low_c: 15, humidity: 41.6, wind_ms: 3, uv_max: 8.4, evaporation_mm: 6.1, rain_mm: 0,
+  rain_7d_mm: 12.7, rain_next_48h_mm: 2.5, soil_c: 20, snow_cm: 0, day_hours: 14.8,
+  mean_3_weeks_c: 21, dormant: false, measured: ["rain", "temperature"],
+};
+function withWeather(values, units = { volume: "gal", temperature: "°F" }) {
+  const card = make([["A", 10]]);
+  const { _hass: hass } = card;
+  hass.config.unit_system = units;
+  hass.entities["sensor.g"] = { entity_id: "sensor.g", platform: "thirsty_garden", translation_key: "plants_needing_water" };
+  hass.states["sensor.g"] = { state: "0", last_updated: "1", attributes: { weather_24h: values } };
+  card.setConfig({ weather: true });
+  return card;
+}
+
+test("measurements use the home's units and name their source", () => {
+  const us = html(withWeather(weather));
+  assert.match(us, /0\.50 in/);
+  assert.match(us, /59° to 86°/);
+  assert.match(us, /7 mph/);
+  assert.match(us, /From your sensors: rain, temperature\. The rest from Open-Meteo/);
+  assert.match(html(withWeather({ ...weather, measured: [] })), /Measurements from Open-Meteo/);
+  const metric = html(withWeather(weather, { volume: "L", temperature: "°C" }));
+  assert.match(metric, /12\.7 mm/);
+  assert.match(metric, /15° to 30°/);
+  assert.match(metric, /11 km\/h/);
+});
+
+test("measurements stay out of the plain card, and missing data is no problem", () => {
+  const card = withWeather(weather);
+  card.setConfig({});
+  assert.ok(!html(card).includes("Evaporation"));
+  for (const values of [undefined, {}, { measured: [] }]) assert.match(html(withWeather(values)), /A<\/div>/);
+});
+
+test("a group shows totals and the share of each plant", () => {
+  const card = make([["Hedge", 110, { count: 9, drip_gallons: [90, 135], trunk_guide_liters: 340.7 }]]);
+  card._open = "sensor.p0";
+  card._draft = { amount: "", unit: "gallons", when: "2026-07-01T08:30" };
+  card._render();
+  assert.match(html(card), /× 9/);
+  assert.match(html(card), /all 9<\/div><div class="value">90–135 gal/);
+  assert.match(html(card), /10–15 gal per plant/);
+  assert.match(html(card), /Amount for all 9/);
+  assert.match(html(card), /these trunks: 90 gal per deep watering/);
+});

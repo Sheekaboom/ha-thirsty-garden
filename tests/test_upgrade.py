@@ -53,7 +53,7 @@ def entry_mocks(hass, monkeypatch):
 
 
 def test_every_release_is_covered():
-    assert {"0.2.0", "0.3.0", "0.3.1"} <= {p.stem for p in SAVED}
+    assert {"0.2.0", "0.3.0", "0.3.1", "0.4.0"} <= {p.stem for p in SAVED}
 
 
 @pytest.mark.parametrize("path", SAVED, ids=lambda p: p.stem)
@@ -104,7 +104,7 @@ async def test_changing_settings_or_reloading_keeps_plants(ready, hass_storage):
 async def test_plant_without_a_newer_setting_still_works(ready, hass_storage, missing):
     saved = json.loads(SAVED[0].read_text())
     for sub in saved["entry"]["subentries"]:
-        sub["data"].pop(missing)
+        sub["data"].pop(missing, None)
     entry = restore(ready, hass_storage, saved)
     assert await ready.config_entries.async_setup(entry.entry_id)
     await ready.async_block_till_done()

@@ -2,7 +2,20 @@
 
 ## Gardening page
 
-The integration adds **Gardening** to the sidebar. It shows every plant, and administrators also get an **Edit plants** link. To hide it, turn off **Show Gardening in the sidebar** in the garden settings (the gear icon).
+The integration adds **Gardening** to the sidebar. It shows the measurements the advice is based on, then every plant. Administrators also get an **Edit plants** link.
+
+| Measurement | Meaning |
+|---|---|
+| Rain | Last 7 days, and what is likely in the next 2 |
+| Evaporation | Water a well-watered lawn in the open would have used in the last 24 hours. Each plant's use is worked out from this |
+| Temperature | Lowest and highest in the last 24 hours, and the 3-week average that decides dormancy |
+| Sun | Peak UV index, and the length of the day |
+| Air | Average humidity and wind |
+| Season | Growing or dormant, with soil temperature and any snow cover |
+
+The line below them says which readings came from your own sensors. The same numbers, in metric units, are in the `weather_24h` attribute of **Plants needing water**. To show them on the dashboard card too, add `weather: true` to it.
+
+To hide the page, turn off **Show Gardening in the sidebar** in the garden settings (the gear icon).
 
 If another page already uses the address `/gardening`, that page is left alone and a warning is written to the log.
 

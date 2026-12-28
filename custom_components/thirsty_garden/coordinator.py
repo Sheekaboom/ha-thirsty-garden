@@ -20,6 +20,7 @@ from .const import (
     DEFAULT_HOSE_LPM,
     DOMAIN,
     PAST_DAYS,
+    SENSOR_KEYS,
     SUBENTRY_PLANT,
     UPDATE_INTERVAL,
 )
@@ -91,7 +92,10 @@ PLANT_DEFAULTS: dict[str, Any] = {
     "sun_end": "18:00:00",
     "shade": "open",
     "location": "ground",
+    "count": 1,
+    "spacing_cm": 0,
     "spread_cm": 60,
+    "trunk_cm": 0,
     "pot_cm": 30.5,
     "soil": "loam",
     "stage": "established",
@@ -109,6 +113,11 @@ def plant_settings(subentry: ConfigSubentry) -> dict[str, Any]:
     return {**PLANT_DEFAULTS, **subentry.data}
 
 
+def drip_flow(settings: dict[str, Any]) -> float:
+    """Litres per hour from all emitters of a plant or group."""
+    return settings["count"] * settings["emitters"] * settings["emitter_lph"]
+
+
 def plant_from_data(data: dict[str, Any], day: LongestDay) -> Plant:
     """Build the model's plant from stored settings."""
     species = data["species"]
@@ -120,6 +129,9 @@ def plant_from_data(data: dict[str, Any], day: LongestDay) -> Plant:
         spread_cm=data["spread_cm"],
         evergreen=species.get("evergreen", False),
         category=species.get("category", "perennial"),
+        count=max(1, int(data["count"])),
+        spacing_cm=data["spacing_cm"],
+        trunk_cm=data["trunk_cm"],
         sun_from=day.share(clock_to_hours(data["sun_start"])),
         sun_to=day.share(clock_to_hours(data["sun_end"])),
         shade=data["shade"],
@@ -148,7 +160,7 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
         )
         self.hours: list[Hour] = []
         self.season: list[tuple[float, bool]] = []
-        self.weather: dict[str, float] = {}
+        self.weather: dict[str, Any] = {}
         self.sensors: dict[str, str] = {}
         self.local_hours: dict[str, int] = {}
         self._store: Store[dict[str, list[dict]]] = Store(
@@ -224,7 +236,11 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
             }
         self.hours = hours
         self.season = seasons(hours)
-        self.weather = summary(hours, dt_util.utcnow().timestamp())
+        self.weather = summary(hours, dt_util.utcnow().timestamp(), self.season)
+        # Readings that a sensor supplied in the last day
+        self.weather["measured"] = [
+            key.removesuffix("_sensor") for key in SENSOR_KEYS if self.local_hours.get(key)
+        ]
         while True:
             revision = self._revision
             jobs = {}

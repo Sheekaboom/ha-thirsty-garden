@@ -43,7 +43,7 @@ from .const import (
     SUBENTRY_PLANT,
 )
 from .coordinator import PLANT_DEFAULTS, longest_day
-from .model import SHADE_TRANSMISSION, STAGE_ROOTS, WATER_NEED_KC
+from .model import SHADE_TRANSMISSION, STAGE_ROOTS, TREES, WATER_NEED_KC
 from .plants import (
     PlantDatabase,
     build_profile,
@@ -309,14 +309,22 @@ class PlantFlow(ConfigSubentryFlow):
             details,
         )
 
-    def _details_schema(self, data: dict[str, Any], title: str, new: bool) -> vol.Schema:
+    def _details_schema(
+        self, data: dict[str, Any], title: str, species: dict[str, Any], new: bool
+    ) -> vol.Schema:
         us = _is_us(self.hass)
         length = "in" if us else "cm"
         scale = CM_PER_INCH if us else 1
         drip = "gal/h" if us else "L/h"
         drip_scale = LITERS_PER_GALLON if us else 1
+        trunk = {}
+        if species.get("category") in TREES:
+            trunk[vol.Required("trunk", default=round(data["trunk_cm"] / scale, 1))] = (
+                _number(0, 200, 0.1, length)
+            )
         fields: dict[Any, Any] = {
             vol.Required("name", default=title): sel.TextSelector(),
+            vol.Required("count", default=data["count"]): _number(1, 500, 1, None),
             vol.Required("sun_start", default=data["sun_start"]): sel.TimeSelector(),
             vol.Required("sun_end", default=data["sun_end"]): sel.TimeSelector(),
             vol.Required("shade", default=data["shade"]): _choice(
@@ -328,6 +336,10 @@ class PlantFlow(ConfigSubentryFlow):
             vol.Required(
                 "spread", default=round(data["spread_cm"] / scale)
             ): _number(1, 2000, 1, length),
+            vol.Required(
+                "spacing", default=round(data["spacing_cm"] / scale)
+            ): _number(0, 2000, 1, length),
+            **trunk,
             vol.Required("pot", default=round(data["pot_cm"] / scale)): _number(
                 1, 300, 1, length
             ),
@@ -365,6 +377,9 @@ class PlantFlow(ConfigSubentryFlow):
             **{key: user_input[key] for key in same},
             "spread_cm": user_input["spread"] * length,
             "pot_cm": user_input["pot"] * length,
+            "count": int(user_input["count"]),
+            "spacing_cm": user_input["spacing"] * length,
+            "trunk_cm": user_input.get("trunk", 0) * length,
             "emitters": int(user_input["emitters"]),
             "emitter_lph": user_input["emitter_flow"] * drip,
         }
@@ -417,7 +432,7 @@ class PlantFlow(ConfigSubentryFlow):
             "emitter_lph": LITERS_PER_GALLON if _is_us(self.hass) else 4,
         }
         schema = self._details_schema(
-            defaults, species["name"].replace(" (generic)", ""), True
+            defaults, species["name"].replace(" (generic)", ""), species, True
         )
         if user_input:
             schema = self.add_suggested_values_to_schema(schema, user_input)
@@ -445,7 +460,10 @@ class PlantFlow(ConfigSubentryFlow):
                     data_updates=self._to_data(user_input),
                 )
         schema = self._details_schema(
-            {**PLANT_DEFAULTS, **subentry.data}, subentry.title, False
+            {**PLANT_DEFAULTS, **subentry.data},
+            subentry.title,
+            subentry.data["species"],
+            False,
         )
         if user_input:
             schema = self.add_suggested_values_to_schema(schema, user_input)

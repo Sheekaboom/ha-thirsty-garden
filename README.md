@@ -6,7 +6,7 @@
 
 A Home Assistant integration that tells you which outdoor plants need water, and how much, from recent weather, the type of plant and the sun it gets.
 
-<img src="docs/images/card.png" alt="Dashboard card listing plants from red to green, with one opened to show gallons and hose time" width="320">
+<img src="docs/images/card.png" alt="Gardening page with weather measurements above a list of plants colored from red to green" width="320">
 
 ## Features
 
@@ -15,7 +15,8 @@ A Home Assistant integration that tells you which outdoor plants need water, and
 | Plants listed from red (dry) to green (fine) | [How dryness is worked out](docs/how-it-works.md) |
 | How much to give, in gallons by drip or minutes by hose | [How amounts are worked out](docs/how-it-works.md#how-much-to-give) |
 | 157 built-in plants and trees, plus online lookup | [Adding plants](docs/plants.md) |
-| A Gardening page in the sidebar, added for you | [Dashboard and automations](docs/automations.md) |
+| A Gardening page in the sidebar, with the key weather measurements | [Dashboard and automations](docs/automations.md) |
+| Hedges and other groups as one entry, and trunk size for trees | [Groups](docs/plants.md#groups), [trees](docs/plants.md#trees) |
 | Knows the season: dormancy in cold winters, and a drink for trees in dry ones | [Seasons and dormancy](docs/how-it-works.md#seasons-and-dormancy) |
 | Uses [Backyard Weather](https://github.com/Sheekaboom/ha-backyard-weather) if installed, or any sensors you choose | [Weather sensors](docs/weather-sensors.md) |
 | Record what you really gave, and when | [Logging water](docs/logging-water.md) |
