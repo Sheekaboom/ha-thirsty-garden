@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 DOMAIN = "thirsty_garden"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SUBENTRY_PLANT = "plant"
 UPDATE_INTERVAL = timedelta(minutes=30)
 
@@ -27,6 +27,23 @@ CONF_HOSE_LPM = "hose_lpm"
 CONF_HOSE_FLOW = "hose_flow"  # form field, in the user's unit
 CONF_PERENUAL_KEY = "perenual_key"
 SENSOR_KEYS = (CONF_TEMP, CONF_HUMIDITY, CONF_WIND, CONF_RAIN, CONF_UV, CONF_SOLAR)
+
+# Backyard Weather (github.com/Sheekaboom/ha-backyard-weather) publishes the
+# station's readings. Its unique ids stay the same if entities are renamed.
+BACKYARD_DOMAIN = "backyard_weather"
+BACKYARD_UNIQUE_IDS = {
+    CONF_TEMP: "wx_temperature",
+    CONF_HUMIDITY: "wx_humidity",
+    CONF_WIND: "wx_wind_speed",
+    CONF_RAIN: "wx_rain_today",
+    CONF_UV: "wx_uv",
+    CONF_SOLAR: "wx_solar",
+}
+CONF_BACKYARD = "backyard_readings"  # which of the above to use; default all
+CONF_SIDEBAR = "sidebar"
+
+PANEL_PATH = "gardening"
+PANEL_ELEMENT = "thirsty-garden-panel"
 
 DEFAULT_HOSE_LPM = 18.9  # 5 US gallons per minute
 

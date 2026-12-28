@@ -292,3 +292,105 @@ async def test_drip_minutes_needs_emitters(hass, entry):
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             DOMAIN, "log_watering", {"device_id": device, "drip_minutes": 5}, blocking=True)
+
+
+BACKYARD = {
+    "temperature": "wx_temperature", "humidity": "wx_humidity", "wind": "wx_wind_speed",
+    "rain": "wx_rain_today", "uv": "wx_uv", "solar": "wx_solar",
+}
+
+
+def install_backyard_weather(hass):
+    """The entities Backyard Weather creates, one of them renamed by the user."""
+    other = MockConfigEntry(domain="backyard_weather")
+    other.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for name, unique_id in BACKYARD.items():
+        registry.async_get_or_create(
+            "sensor", "backyard_weather", unique_id, config_entry=other,
+            suggested_object_id=f"my_{name}" if name == "rain" else unique_id)
+    return other
+
+
+async def test_backyard_weather_is_the_default(hass, entry):
+    coordinator = entry.runtime_data
+    assert coordinator.sensors == {}
+    other = install_backyard_weather(hass)
+    await coordinator.async_refresh()  # noticed without any setting changed
+    assert len(coordinator.sensors) == 6
+    assert coordinator.sensors["rain_sensor"] == "sensor.my_rain"
+
+    # untick UV, and replace temperature with another sensor
+    hass.states.async_set("sensor.shed", "70", {"state_class": "measurement"})
+    flows = hass.config_entries.options
+    r = await flows.async_init(entry.entry_id)
+    shown = r["data_schema"]({})
+    assert len(shown["backyard_readings"]) == 6 and shown["sidebar"] is True
+    r = await flows.async_configure(r["flow_id"], {
+        **shown, "temperature_sensor": "sensor.shed",
+        "backyard_readings": [k for k in shown["backyard_readings"] if k != "uv_sensor"]})
+    await hass.async_block_till_done()
+    sensors = entry.runtime_data.sensors
+    assert sensors["temperature_sensor"] == "sensor.shed"
+    assert "uv_sensor" not in sensors and "solar_sensor" in sensors
+
+    # unticking everything means Open-Meteo, and stays that way
+    r = await flows.async_init(entry.entry_id)
+    r = await flows.async_configure(r["flow_id"], {"sidebar": True, "hose_flow": 5, "backyard_readings": []})
+    await hass.async_block_till_done()
+    assert entry.runtime_data.sensors == {}
+    assert hass.states.get("sensor.garden_weather_source").state == "online"
+
+    # removed: the field goes, and the choice is remembered
+    await hass.config_entries.async_remove(other.entry_id)
+    r = await flows.async_init(entry.entry_id)
+    assert "backyard_readings" not in r["data_schema"]({})
+    r = await flows.async_configure(r["flow_id"], {"sidebar": True, "hose_flow": 5})
+    assert entry.options["backyard_readings"] == []
+
+
+async def test_disabled_backyard_entity_is_skipped(hass, entry):
+    install_backyard_weather(hass)
+    er.async_get(hass).async_update_entity(
+        "sensor.wx_uv", disabled_by=er.RegistryEntryDisabler.USER)
+    await entry.runtime_data.async_refresh()
+    assert "uv_sensor" not in entry.runtime_data.sensors
+
+
+async def test_sidebar_page(hass, entry):
+    def page():
+        return hass.data.get("frontend_panels", {}).get("gardening")
+
+    assert page().sidebar_title == "Gardening"
+    flows = hass.config_entries.options
+    for wanted in (False, True):
+        r = await flows.async_init(entry.entry_id)
+        await flows.async_configure(r["flow_id"], {"sidebar": wanted, "hose_flow": 5})
+        await hass.async_block_till_done()
+        assert bool(page()) is wanted
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert page() is None
+
+    # a page someone else made at the same address is left alone
+    hass.data["frontend_panels"]["gardening"] = mine = object.__new__(type("P", (), {"component_name": "x"}))
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert page() is mine and entry.state.value == "loaded"
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert page() is mine
+
+
+async def test_station_without_uv_sensor(hass, entry, monkeypatch):
+    """A reading the station never reports comes from Open-Meteo, quietly."""
+    install_backyard_weather(hass)
+    now = int(dt_util.utcnow().timestamp()) // 3600 * 3600
+
+    async def local(_hass, sensors, _start):
+        return {k: {} if k == "uv_sensor" else {now - 7200: 1.0} for k in sensors}
+
+    monkeypatch.setattr("custom_components.thirsty_garden.coordinator.fetch_local", local)
+    await entry.runtime_data.async_refresh()
+    source = hass.states.get("sensor.garden_weather_source")
+    assert source.state == "local"
+    assert source.attributes["uv"] == "Open-Meteo"
+    assert source.attributes["temperature"] == "sensor.wx_temperature (1 of the last 24 hours)"

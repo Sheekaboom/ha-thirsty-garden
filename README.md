@@ -13,7 +13,8 @@ A Home Assistant integration that tells you which outdoor plants need water, and
 | Plants listed from red (dry) to green (fine) | [How dryness is worked out](docs/how-it-works.md) |
 | How much to give, in gallons by drip or minutes by hose | [How amounts are worked out](docs/how-it-works.md#how-much-to-give) |
 | 157 built-in plants and trees, plus online lookup | [Adding plants](docs/plants.md) |
-| Uses your own weather sensors, set up on screen | [Weather sensors](docs/weather-sensors.md) |
+| A Gardening page in the sidebar, added for you | [Dashboard and automations](docs/automations.md) |
+| Uses [Backyard Weather](https://github.com/Sheekaboom/ha-backyard-weather) if installed, or any sensors you choose | [Weather sensors](docs/weather-sensors.md) |
 | Record what you really gave, and when | [Logging water](docs/logging-water.md) |
 | Reminders and smart valves | [Dashboard and automations](docs/automations.md) |
 
@@ -21,22 +22,22 @@ Also: [privacy and security](docs/privacy-and-security.md), and [development and
 
 ```mermaid
 flowchart LR
+    Y[Backyard Weather] --> M
     W[Online weather] --> M[Water model]
-    S[Your sensors] --> M
+    S[Other sensors you choose] --> M
     P[Plant type, sun, soil, size] --> M
     L[Water you logged] --> M
-    M --> C[Card: red to green]
+    M --> C[Gardening page: red to green]
     M --> A[Gallons and hose time]
     M --> E[Entities for automations]
 ```
 
 ## Install
 
-**With HACS**
+**From the Marketplace (or HACS, on versions that have it instead)**
 
-1. In HACS, open the three-dot menu and choose **Custom repositories**.
-2. Paste `https://github.com/sheekaboom/ha-thirsty-garden`, set the type to **Integration**, and add it.
-3. Search HACS for **Thirsty Garden**, download it, and restart Home Assistant.
+1. In **Settings > Marketplace**, add `https://github.com/sheekaboom/ha-thirsty-garden` as a custom repository, type **Integration**.
+2. Download **Thirsty Garden** and restart Home Assistant.
 
 **By hand**
 
@@ -46,9 +47,9 @@ Copy `custom_components/thirsty_garden` into the `custom_components` folder insi
 
 1. Go to **Settings > Devices & services > Add integration** and choose **Thirsty Garden**.
 2. Choose **Add plant** for each plant.
-3. Edit a dashboard, choose **Add card**, and pick **Thirsty Garden**. If it is not listed, reload the browser page, or add a manual card with `type: custom:thirsty-garden-card`.
+3. Open **Gardening** in the sidebar. If it is missing, reload the browser page.
 
-Tested on Home Assistant 2026.10.4.
+Tested on Home Assistant 2026.10.4 and 2026.12.3.
 
 ## Limits
 

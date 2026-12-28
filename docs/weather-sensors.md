@@ -1,19 +1,34 @@
 # Weather sensors
 
-Nothing is required. Weather comes from [Open-Meteo](https://open-meteo.com) until you add your own sensors.
+Nothing has to be set up. For each reading, the first of these that is available is used:
 
-Choose sensors when you add the integration, or later under **Settings > Devices & services > Thirsty Garden**, using the gear icon.
+1. A sensor you chose yourself
+2. [Backyard Weather](https://github.com/Sheekaboom/ha-backyard-weather), if it is installed
+3. [Open-Meteo](https://open-meteo.com), online
 
 ```mermaid
 flowchart TD
-    O["Open-Meteo<br/>past 92 days, next 8 days"] --> H["Hour-by-hour weather"]
-    H --> Q{"Did your sensor<br/>record this hour?"}
-    S["Your sensor's hourly history<br/>in Home Assistant"] --> Q
-    Q -->|Yes| L["Use your reading"]
-    Q -->|No| K["Keep the online value"]
+    A["One reading, one hour<br/>for example rain, 2 to 3 pm"] --> B{"Did you choose<br/>a sensor for it?"}
+    B -->|Yes| C{"Did it record<br/>this hour?"}
+    B -->|No| D{"Backyard Weather installed,<br/>and this reading ticked?"}
+    D -->|Yes| C
+    D -->|No| O["Use Open-Meteo"]
+    C -->|Yes| L["Use the sensor"]
+    C -->|No| O
     L --> M["Water model"]
-    K --> M
+    O --> M
 ```
+
+Hours from before a sensor existed come from Open-Meteo, so there is no waiting for history to build up.
+
+## Change the sources
+
+Go to **Settings > Devices & services > Thirsty Garden** and use the gear icon.
+
+- **Use from Backyard Weather:** all six readings are ticked. Untick one to take it from Open-Meteo. This only appears while Backyard Weather is installed.
+- **Sensor boxes:** leave them empty for the default, or choose a sensor to replace that reading.
+
+Backyard Weather is found by itself within 30 minutes of being added, even if you renamed its sensors.
 
 | Sensor | Requirement | Used for |
 |---|---|---|
@@ -26,6 +41,8 @@ flowchart TD
 
 Forecasts always come from Open-Meteo.
 
+Rain gauges miss most snow. When it is colder than 1.5 °C (35 °F), the larger of your gauge and Open-Meteo is used.
+
 ## State class
 
 Every sensor needs a `state_class`, because that is what makes Home Assistant keep hourly history. Most weather station integrations set it. For a template or MQTT sensor, add `state_class: measurement`, or `state_class: total_increasing` for a rain total. The settings screen refuses sensors without one.
@@ -36,6 +53,6 @@ Open the **Garden** device and look at **Weather source**. Its attributes show, 
 
 | State | Meaning |
 |---|---|
-| Online only | No sensors chosen |
-| Your sensors, then online | Every chosen sensor has recent readings |
+| Online only | No sensors in use |
+| Your sensors, then online | Every sensor in use has recent readings |
 | Some sensors have no recent data | At least one has none. This is normal for the first hour or two |

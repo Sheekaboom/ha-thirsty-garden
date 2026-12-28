@@ -1,6 +1,14 @@
 # Dashboard and automations
 
+## Gardening page
+
+The integration adds **Gardening** to the sidebar. It shows every plant, and administrators also get an **Edit plants** link. To hide it, turn off **Show Gardening in the sidebar** in the garden settings (the gear icon).
+
+If another page already uses the address `/gardening`, that page is left alone and a warning is written to the log.
+
 ## Card
+
+The same list is available as a card for your other dashboards. Choose **Add card > Thirsty Garden**, or add it by hand:
 
 ```yaml
 type: custom:thirsty-garden-card

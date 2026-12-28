@@ -7,6 +7,13 @@ python3.14 -m venv .venv
 node --test tests/js/*.test.mjs
 ```
 
+To try it in the newest Home Assistant, in a separate virtual environment:
+
+```bash
+python tests/live/install.py
+python tests/live/run.py --keep
+```
+
 ```mermaid
 flowchart LR
     CF["config_flow.py<br/>screens"] --> PL["plants.py<br/>lookup"]
@@ -18,6 +25,8 @@ flowchart LR
     EN --> CA["www/<br/>thirsty-garden-card.js"]
     CA -->|log_watering| IN["__init__.py<br/>actions"]
     IN --> CO
+    IN --> PA["www/<br/>thirsty-garden-panel.js<br/>Gardening page"]
+    PA --> CA
 ```
 
 `model.py` does not import Home Assistant, so it can be run and tested alone.
@@ -29,6 +38,7 @@ Every push to `main`, every pull request, and once a week:
 | Job | Checks |
 |---|---|
 | Integration tests | The water model against a published FAO-56 example, setup and editing, sensors, logging, privacy and bad input |
+| Newest Home Assistant | Starts the latest release, adds plants and logs water, alone and with Backyard Weather |
 | Dashboard card tests | Sorting, units, amount entry, and that outside text cannot become page code |
 | Home Assistant validation | `hassfest`, Home Assistant's own checker |
 | HACS validation | That HACS can install the repository |

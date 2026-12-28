@@ -3,8 +3,10 @@
     "step": {
       "user": {
         "title": "Set up your garden",
-        "description": "Weather for your home location comes from Open-Meteo, so every sensor here is optional. Any you add replace the matching online values. You can change them later with the gear icon.",
+        "description": "Weather comes from Backyard Weather if it is installed, and from Open-Meteo for anything else. To use a different sensor for a reading, choose it below. You can change this later with the gear icon.",
         "data": {
+          "sidebar": "Show Gardening in the sidebar",
+          "backyard_readings": "Use from Backyard Weather",
           "temperature_sensor": "Outdoor temperature",
           "humidity_sensor": "Outdoor humidity",
           "wind_sensor": "Wind speed",
@@ -15,6 +17,8 @@
           "perenual_key": "Perenual API key"
         },
         "data_description": {
+          "backyard_readings": "Untick a reading to take it from Open-Meteo instead.",
+          "temperature_sensor": "Leave the sensors empty unless you want to replace a reading.",
           "rain_sensor": "A running total (including one that resets daily) or a rain rate.",
           "solar_sensor": "If set, this is used instead of the UV index.",
           "hose_flow": "Time how long your hose takes to fill a 5-gallon (19 L) bucket. 60 seconds is 5 gal/min; 30 seconds is 10 gal/min.",
@@ -31,8 +35,10 @@
     "step": {
       "init": {
         "title": "Garden settings",
-        "description": "Weather for your home location comes from Open-Meteo, so every sensor here is optional. Any you add replace the matching online values.",
+        "description": "Weather comes from Backyard Weather if it is installed, and from Open-Meteo for anything else. To use a different sensor for a reading, choose it below.",
         "data": {
+          "sidebar": "Show Gardening in the sidebar",
+          "backyard_readings": "Use from Backyard Weather",
           "temperature_sensor": "Outdoor temperature",
           "humidity_sensor": "Outdoor humidity",
           "wind_sensor": "Wind speed",
@@ -43,6 +49,8 @@
           "perenual_key": "Perenual API key"
         },
         "data_description": {
+          "backyard_readings": "Untick a reading to take it from Open-Meteo instead.",
+          "temperature_sensor": "Leave the sensors empty unless you want to replace a reading.",
           "rain_sensor": "A running total (including one that resets daily) or a rain rate.",
           "solar_sensor": "If set, this is used instead of the UV index.",
           "hose_flow": "Time how long your hose takes to fill a 5-gallon (19 L) bucket. 60 seconds is 5 gal/min; 30 seconds is 10 gal/min.",
@@ -224,6 +232,16 @@
         "moderate": "Moderate",
         "high": "High",
         "very_high": "Very high"
+      }
+    },
+    "backyard_readings": {
+      "options": {
+        "temperature_sensor": "Temperature",
+        "humidity_sensor": "Humidity",
+        "wind_sensor": "Wind speed",
+        "rain_sensor": "Rain",
+        "uv_sensor": "UV index",
+        "solar_sensor": "Solar radiation"
       }
     }
   },

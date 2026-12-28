@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from typing import Any, override
 
 import voluptuous as vol
@@ -22,6 +23,9 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from .const import (
+    BACKYARD_UNIQUE_IDS,
+    CONF_BACKYARD,
+    CONF_SIDEBAR,
     CM_PER_INCH,
     CONF_HOSE_FLOW,
     CONF_HOSE_LPM,
@@ -48,7 +52,7 @@ from .plants import (
     search_inaturalist,
     search_perenual,
 )
-from .weather import rain_statistic_type
+from .weather import find_backyard_weather, rain_statistic_type
 
 DEVICE_CLASSES = {
     CONF_TEMP: ["temperature"],
@@ -82,7 +86,24 @@ def _choice(options: list[str], key: str) -> sel.SelectSelector:
 def _garden_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
     """Sensors, hose flow and API key."""
     us = _is_us(hass)
-    fields: dict[Any, Any] = {}
+    fields: dict[Any, Any] = {
+        vol.Required(
+            CONF_SIDEBAR, default=current.get(CONF_SIDEBAR, True)
+        ): sel.BooleanSelector()
+    }
+    if find_backyard_weather(hass):
+        fields[
+            vol.Optional(
+                CONF_BACKYARD, default=current.get(CONF_BACKYARD, list(SENSOR_KEYS))
+            )
+        ] = sel.SelectSelector(
+            {
+                "options": list(BACKYARD_UNIQUE_IDS),
+                "multiple": True,
+                "mode": "list",
+                "translation_key": CONF_BACKYARD,
+            }
+        )
     for key in SENSOR_KEYS:
         config: dict[str, Any] = {"domain": "sensor"}
         if classes := DEVICE_CLASSES[key]:
@@ -106,11 +127,17 @@ def _garden_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
 
 
 def _garden_options(
-    hass: HomeAssistant, user_input: dict[str, Any]
+    hass: HomeAssistant, user_input: dict[str, Any], current: Mapping[str, Any]
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Validate and convert to stored units."""
     errors: dict[str, str] = {}
     options = {k: v for k, v in user_input.items() if v and k != CONF_HOSE_FLOW}
+    options[CONF_SIDEBAR] = user_input[CONF_SIDEBAR]
+    # Unticking everything is a choice, unlike the field not being shown.
+    for source in (user_input, current):
+        if CONF_BACKYARD in source:
+            options[CONF_BACKYARD] = source[CONF_BACKYARD]
+            break
     flow = user_input[CONF_HOSE_FLOW]
     options[CONF_HOSE_LPM] = flow * LITERS_PER_GALLON if _is_us(hass) else flow
     for key in SENSOR_KEYS:
@@ -137,7 +164,7 @@ class GardenConfigFlow(ConfigFlow, domain=DOMAIN):
         """Only screen."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            options, errors = _garden_options(self.hass, user_input)
+            options, errors = _garden_options(self.hass, user_input, {})
             if not errors:
                 return self.async_create_entry(title="Garden", data={}, options=options)
         schema = _garden_schema(self.hass, {})
@@ -171,7 +198,9 @@ class GardenOptionsFlow(OptionsFlow):
         """Only screen."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            options, errors = _garden_options(self.hass, user_input)
+            options, errors = _garden_options(
+                self.hass, user_input, self.config_entry.options
+            )
             if not errors:
                 return self.async_create_entry(data=options)
         schema = _garden_schema(self.hass, dict(self.config_entry.options))

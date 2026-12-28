@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import logging
 from math import isfinite
 from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.frontend import add_extra_js_url, async_remove_panel
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.const import ATTR_DEVICE_ID, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
@@ -18,10 +20,18 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, LITERS_PER_GALLON, VERSION
+from .const import (
+    CONF_SIDEBAR,
+    DOMAIN,
+    LITERS_PER_GALLON,
+    PANEL_ELEMENT,
+    PANEL_PATH,
+    VERSION,
+)
 from .coordinator import GardenConfigEntry, GardenCoordinator
 from .model import DRIP_EFFICIENCY, HOSE_EFFICIENCY
 
+FILES = Path(__file__).parent / "www"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -32,7 +42,10 @@ def _finite(value: float) -> float:
     return value
 
 
+_LOGGER = logging.getLogger(__name__)
+
 CARD_URL = f"/{DOMAIN}/thirsty-garden-card.js"
+PANEL_URL = f"/{DOMAIN}/thirsty-garden-panel.js"
 # The upper bound also rejects "inf", and the explicit check rejects "nan".
 POSITIVE = vol.All(vol.Coerce(float), vol.Range(min=0.001, max=100000), _finite)
 DEVICES = vol.All(cv.ensure_list, [cv.string])
@@ -80,11 +93,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the dashboard card and the actions."""
     await hass.http.async_register_static_paths(
         [
-            StaticPathConfig(
-                CARD_URL,
-                str(Path(__file__).parent / "www" / "thirsty-garden-card.js"),
-                False,
-            )
+            StaticPathConfig(url, str(FILES / url.rsplit("/", 1)[1]), False)
+            for url in (CARD_URL, PANEL_URL)
         ]
     )
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
@@ -131,9 +141,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: GardenConfigEntry) -> bo
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await _async_add_page(hass, entry)
     # Fires for changed options and for plants added, edited or removed.
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
+
+
+async def _async_add_page(hass: HomeAssistant, entry: GardenConfigEntry) -> None:
+    """Put the Gardening page in the sidebar."""
+    if not entry.options.get(CONF_SIDEBAR, True):
+        return
+    try:
+        await async_register_panel(
+            hass,
+            frontend_url_path=PANEL_PATH,
+            webcomponent_name=PANEL_ELEMENT,
+            sidebar_title="Gardening",
+            sidebar_icon="mdi:sprout",
+            module_url=f"{PANEL_URL}?v={VERSION}",
+        )
+    except ValueError:
+        # Someone already has a page at this address. Leave theirs alone.
+        _LOGGER.warning(
+            "Another page already uses /%s, so the Gardening page was not added."
+            " The dashboard card still works",
+            PANEL_PATH,
+        )
+        return
+    entry.async_on_unload(
+        lambda: async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
+    )
 
 
 async def _async_reload(hass: HomeAssistant, entry: GardenConfigEntry) -> None:

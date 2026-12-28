@@ -213,7 +213,7 @@ class WeatherSource(GardenSensor):
     @property
     def native_value(self) -> str:
         """State."""
-        chosen = [k for k in SENSOR_KEYS if self.coordinator.config_entry.options.get(k)]
+        chosen = self.coordinator.sensors
         if not chosen:
             return "online"
         used = self.coordinator.local_hours
@@ -222,11 +222,10 @@ class WeatherSource(GardenSensor):
     @property
     def extra_state_attributes(self) -> dict[str, str]:
         """Where each reading came from over the last day."""
-        options = self.coordinator.config_entry.options
         out = {}
         for key in SENSOR_KEYS:
             name = key.removesuffix("_sensor")
-            if entity_id := options.get(key):
+            if entity_id := self.coordinator.sensors.get(key):
                 hours = min(24, self.coordinator.local_hours.get(key, 0))
                 out[name] = f"{entity_id} ({hours} of the last 24 hours)"
             else:

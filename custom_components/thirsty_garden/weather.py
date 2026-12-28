@@ -10,9 +10,13 @@ from typing import Any
 from aiohttp import ClientSession, ClientTimeout
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BACKYARD_DOMAIN,
+    BACKYARD_UNIQUE_IDS,
+    CONF_BACKYARD,
     CONF_HUMIDITY,
     CONF_RAIN,
     CONF_SOLAR,
@@ -39,6 +43,7 @@ VARIABLES = (
     "precipitation_probability",
     "uv_index",
 )
+SNOW_C = 1.5
 UNITS = {
     CONF_TEMP: {"temperature": "°C"},
     CONF_WIND: {"speed": "m/s"},
@@ -100,6 +105,34 @@ def parse_open_meteo(payload: dict[str, Any]) -> list[Hour]:
     if not hours:
         raise ValueError("Open-Meteo returned no usable hours")
     return hours
+
+
+def find_backyard_weather(hass: HomeAssistant) -> dict[str, str]:
+    """Entities of the Backyard Weather integration, if it is set up."""
+    if not hass.config_entries.async_entries(
+        BACKYARD_DOMAIN, include_ignore=False, include_disabled=False
+    ):
+        return {}
+    registry = er.async_get(hass)
+    found = {}
+    for key, unique_id in BACKYARD_UNIQUE_IDS.items():
+        entity_id = registry.async_get_entity_id("sensor", BACKYARD_DOMAIN, unique_id)
+        entity = registry.async_get(entity_id) if entity_id else None
+        if entity and not entity.disabled_by:
+            found[key] = entity.entity_id
+    return found
+
+
+def choose_sensors(hass: HomeAssistant, conf: Mapping[str, Any]) -> dict[str, str]:
+    """Which sensor to use for each reading.
+
+    A sensor picked by hand wins, then Backyard Weather unless that reading was
+    unticked. Readings missing from the result come from Open-Meteo.
+    """
+    allowed = conf.get(CONF_BACKYARD, SENSOR_KEYS)
+    chosen = {k: v for k, v in find_backyard_weather(hass).items() if k in allowed}
+    chosen.update({k: conf[k] for k in SENSOR_KEYS if conf.get(k)})
+    return chosen
 
 
 def rain_statistic_type(attributes: Mapping[str, Any]) -> str | None:
@@ -167,7 +200,9 @@ def merge(hours: list[Hour], local: Mapping[str, Mapping[int, float]]) -> None:
         if at in wind:
             hour.wind = max(0.0, wind[at])
         if at in rain:
-            hour.rain = max(0.0, rain[at])
+            measured = max(0.0, rain[at])
+            # Rain gauges miss most snow, so near freezing keep the larger value.
+            hour.rain = max(measured, hour.rain) if hour.temp < SNOW_C else measured
             hour.rain_prob = 100.0
         scale = None
         total = hour.direct + hour.diffuse

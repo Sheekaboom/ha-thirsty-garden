@@ -103,3 +103,12 @@ def test_local_sensors_override(payload):
     })
     assert noon.temp == 40 and noon.rain == 3
     assert noon.direct == pytest.approx(before / 2)
+
+
+def test_gauge_does_not_erase_snow(payload):
+    """A gauge reads zero while it snows; keep the modelled amount then."""
+    hours = parse_open_meteo(payload())
+    cold, warm = hours[0], hours[1]
+    cold.temp, cold.rain, warm.temp, warm.rain = -3, 2.0, 15, 2.0
+    merge(hours, {"rain_sensor": {cold.start: 0.0, warm.start: 0.0}})
+    assert cold.rain == 2.0 and warm.rain == 0.0

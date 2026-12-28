@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-let Card;
+let Card, Panel;
 globalThis.HTMLElement = class {
   attachShadow() {
     this.shadowRoot = { innerHTML: "", activeElement: null, addEventListener() {}, querySelector: () => null };
@@ -10,8 +10,11 @@ globalThis.HTMLElement = class {
 };
 globalThis.window = {};
 globalThis.CSS = { escape: String };
-globalThis.customElements = { get: () => undefined, define: (_, c) => (Card = c) };
+globalThis.customElements = { get: () => undefined, define: (n, c) => n.endsWith("card") ? (Card = c) : (Panel = c),
+  whenDefined: async () => {} };
 await import("../../custom_components/thirsty_garden/www/thirsty-garden-card.js");
+
+await import("../../custom_components/thirsty_garden/www/thirsty-garden-panel.js");
 
 const attributes = (extra = {}) => ({
   status: "water", hold: null, needs_water: true, hue: 10, soil_water_percent: 40,
@@ -99,4 +102,18 @@ test("a redraw keeps a half-typed amount", () => {
   card._draft = { amount: "7", unit: "gallons", when: "2026-07-01T08:30" };
   card._render();
   assert.match(html(card), /value="7"/);
+});
+
+test("the page shows settings only to administrators, and the menu only when needed", () => {
+  const panel = new Panel();
+  const fake = () => ({ style: {}, hidden: false });
+  Object.assign(panel, { _card: {}, _menu: fake(), _edit: fake() });
+  panel.narrow = false;
+  panel.hass = { user: { is_admin: false }, dockedSidebar: "docked" };
+  assert.equal(panel._menu.hidden, true);
+  assert.equal(panel._edit.style.display, "none");
+  panel.hass = { user: { is_admin: true }, dockedSidebar: "docked" };
+  panel.narrow = true;
+  assert.equal(panel._menu.hidden, false);
+  assert.equal(panel._edit.style.display, "");
 });

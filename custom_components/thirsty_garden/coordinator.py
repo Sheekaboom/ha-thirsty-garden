@@ -32,7 +32,14 @@ from .model import (
     assess,
     warmth_factors,
 )
-from .weather import fetch_local, fetch_open_meteo, merge, summary, window_start
+from .weather import (
+    choose_sensors,
+    fetch_local,
+    fetch_open_meteo,
+    merge,
+    summary,
+    window_start,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,6 +93,7 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
         self.hours: list[Hour] = []
         self.warmth: list[float] = []
         self.weather: dict[str, float] = {}
+        self.sensors: dict[str, str] = {}
         self.local_hours: dict[str, int] = {}
         self._store: Store[dict[str, list[dict]]] = Store(
             hass, 1, f"{DOMAIN}.{entry.entry_id}"
@@ -131,11 +139,22 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
             _LOGGER.warning("Weather refresh failed, using the last one: %s", reason)
             hours = self.hours
         else:
+            # Looked up each time, so Backyard Weather is picked up when added.
+            self.sensors = choose_sensors(self.hass, self.config_entry.options)
             local = await fetch_local(
-                self.hass,
-                self.config_entry.options,
-                window_start(dt_util.utcnow()),
+                self.hass, self.sensors, window_start(dt_util.utcnow())
             )
+            # Backyard Weather has a sensor for every reading, even ones the
+            # station lacks. Once some have history, leave out those without.
+            found = {
+                key for key in self.sensors if not self.config_entry.options.get(key)
+            }
+            if any(local.get(key) for key in found):
+                self.sensors = {
+                    key: entity_id
+                    for key, entity_id in self.sensors.items()
+                    if key not in found or local.get(key)
+                }
             merge(hours, local)
             day_ago = dt_util.utcnow().timestamp() - 25 * 3600
             self.local_hours = {
