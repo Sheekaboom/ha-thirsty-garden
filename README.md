@@ -56,3 +56,7 @@ Tested on Home Assistant 2026.10.4 and 2026.12.3.
 - Amounts are estimates. Check the soil by hand for the first couple of weeks, then correct any plant that is off under **Edit plant > Water need**.
 - Indoor plants are not supported, because the model uses outdoor weather.
 - Open-Meteo's free service is for non-commercial use.
+
+## License
+
+[MIT](LICENSE)
