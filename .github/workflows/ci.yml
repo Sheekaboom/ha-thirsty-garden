@@ -49,10 +49,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: python tests/live/install.py
-      - run: python tests/live/run.py
+      # Home Assistant only starts inside a virtual environment
+      - run: python -m venv .venv
+      - run: .venv/bin/python tests/live/install.py
+      - run: .venv/bin/python tests/live/run.py
       - name: With Backyard Weather
-        run: python tests/live/run.py backyard/custom_components/backyard_weather
+        run: .venv/bin/python tests/live/run.py backyard/custom_components/backyard_weather
 
   card:
     name: Dashboard card tests
