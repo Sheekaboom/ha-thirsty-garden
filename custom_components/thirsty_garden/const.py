@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 DOMAIN = "thirsty_garden"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 SUBENTRY_PLANT = "plant"
 UPDATE_INTERVAL = timedelta(minutes=30)
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- leaves behind, sprouting from the drop -->
+  <path fill="#3fa34d" d="M256 176C250 88 184 44 84 48C88 142 152 190 256 176Z"/>
+  <path fill="#6cc04a" d="M256 176C258 104 318 62 428 72C420 156 356 198 256 176Z"/>
+  <!-- water drop -->
+  <path fill="#267fe1" d="M256 128C214 196 128 262 128 350A128 128 0 0 0 384 350C384 262 298 196 256 128Z"/>
+  <!-- shine -->
+  <path fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" d="M178 352A78 78 0 0 0 246 429"/>
+</svg>

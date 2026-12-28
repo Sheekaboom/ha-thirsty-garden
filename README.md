@@ -1,3 +1,5 @@
+<img src="docs/images/icon.svg" alt="" width="96">
+
 # Thirsty Garden
 
 [![CI](https://github.com/sheekaboom/ha-thirsty-garden/actions/workflows/ci.yml/badge.svg)](https://github.com/sheekaboom/ha-thirsty-garden/actions/workflows/ci.yml)
