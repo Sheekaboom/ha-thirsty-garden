@@ -57,7 +57,7 @@ jobs:
       - name: With Backyard Weather
         run: .venv/bin/python tests/live/run.py backyard/custom_components/backyard_weather
       - name: Update from every older version
-        run: .venv/bin/python tests/live/upgrade.py 655c3e7 94cf6a4 cfd359e c7c71cd  # 0.2.0, 0.3.0, 0.3.1, 0.4.0
+        run: .venv/bin/python tests/live/upgrade.py 655c3e7 94cf6a4 cfd359e c7c71cd fbc6b02  # 0.2.0, 0.3.0, 0.3.1, 0.4.0, 0.5.0
 
   card:
     name: Dashboard card tests

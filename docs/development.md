@@ -60,4 +60,16 @@ python tests/live/upgrade.py --save COMMIT
 
 ## Releasing
 
-Change the version in both `manifest.json` and `const.py`. The second one makes browsers load the new card.
+Versions are `major.minor.patch`, such as 0.5.1.
+
+- **Change the third number** for fixes, small additions and most updates. This is the default.
+- **Change the second number** only for something big, such as a change to how plants are stored. Agree on it first.
+
+For each release:
+
+1. Set the version in both `manifest.json` and `const.py`. The second one makes browsers load the new card.
+2. Push to `main` and wait for CI to pass.
+3. Publish a GitHub release on that commit. The tag is the version alone, such as `0.5.1`. Add short notes on what changed for users.
+4. Capture what the version stores, as described under [Never lose a plant](#never-lose-a-plant). This can go in with the next change.
+
+Changes to only the docs or tests do not need a release.

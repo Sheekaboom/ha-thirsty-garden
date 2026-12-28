@@ -53,7 +53,7 @@ def entry_mocks(hass, monkeypatch):
 
 
 def test_every_release_is_covered():
-    assert {"0.2.0", "0.3.0", "0.3.1", "0.4.0"} <= {p.stem for p in SAVED}
+    assert {"0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.5.0"} <= {p.stem for p in SAVED}
 
 
 @pytest.mark.parametrize("path", SAVED, ids=lambda p: p.stem)
