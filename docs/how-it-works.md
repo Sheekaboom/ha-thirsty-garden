@@ -22,7 +22,9 @@ The integration replays every hour since the plant was last known to be full, up
 
 ## Sun and shade
 
-You enter when direct sun reaches the plant.
+You enter when direct sun reaches the plant around the **summer solstice**, the longest day of the year (June 21 north of the equator, December 21 south of it). The form shows the most sun your location can get on that day, and when the sun rises and sets.
+
+The times are kept as a share of the day, so a plant with sun "from sunrise until noon" gets exactly that in every season, however short the day and whether or not the clocks have changed. A rough guess is fine.
 
 ```mermaid
 flowchart LR
@@ -61,14 +63,13 @@ flowchart TD
     SO --> R{"Enough rain forecast<br/>in 48 hours?"}
     WA --> R
     R -->|Yes| WR["Wait: rain expected"]
-    OK --> F{"Next 24 hours all<br/>below 4 °C (40 °F)?"}
-    SO --> F
+    SO --> F{"Next 24 hours all below 4.4 °C (40 °F),<br/>frozen soil, or snow cover?"}
     WA --> F
     UR --> F
-    F -->|Yes| WC["Wait: too cold to water"]
+    F -->|Yes| WC["Wait: too cold, or snow"]
 ```
 
-100% means the plant has used the water it can reach easily, not that the soil is bone dry. An overdue plant is never told to wait for rain. "Too cold" applies to every plant, whatever its dryness.
+100% means the plant has used the water it can reach easily, not that the soil is bone dry. An overdue plant is never told to wait for rain. Dormant plants follow the rules under [Seasons and dormancy](#seasons-and-dormancy).
 
 ## How much to give
 
@@ -83,9 +84,41 @@ flowchart LR
 
 Amounts are shown as a range of 20% either side. To get hose time right, time how long your hose takes to fill a 5-gallon bucket and enter the flow in the garden settings: 60 seconds is 5 gallons a minute.
 
-## Season
+## Seasons and dormancy
 
-Growth slows as the average temperature over the last week falls from 12 °C (54 °F) to 4 °C (39 °F). At the bottom, evergreens use 60% of their normal water and other plants 30%.
+The time of year (day length at your home) and the weather of the last three weeks decide whether plants are growing or dormant.
+
+```mermaid
+flowchart TD
+    A{"Last 3 weeks averaged<br/>below 4 °C (39 °F)?"}
+    A -->|Yes| D["Dormant"]
+    A -->|No| B{"Days shorter than 11.5 hours,<br/>and below 7 °C (45 °F)?"}
+    B -->|Yes| D
+    B -->|No| G["Growing: speeds up as the last week<br/>warms from 4 to 12 °C (39 to 54 °F)"]
+    D --> T{"Which kind of plant?"}
+    T -->|"Vegetable, annual, soft herb,<br/>tropical, succulent"| N["No water needed<br/>grey, bottom of the list"]
+    T -->|"Tree, shrub, vine, perennial,<br/>lawn, groundcover, evergreen herb"| W{"Long enough since enough rain,<br/>melted snow or watering?"}
+    W -->|No| R["Resting, green to orange"]
+    W -->|Yes| H{"Above 4.4 °C (40 °F) today, no snow<br/>cover, soil not frozen, no rain due?"}
+    H -->|Yes| Y["Winter watering"]
+    H -->|No| Z["Wait"]
+```
+
+A few warm days in January do not wake plants up, because the three-week average stays cold. Where winters are mild, nothing goes dormant and watering carries on as usual.
+
+### Winter watering
+
+Roots of trees, shrubs, perennials and lawns can dry out and die in a dry winter, even though the plant is dormant. The rules follow [Colorado State University Extension](https://extension.colostate.edu/topic-areas/yard-garden/fall-and-winter-watering-7-211):
+
+| | |
+|---|---|
+| Established plants that lose their leaves | After 28 dry days |
+| Evergreens, seedlings and plants added this season | After 15 dry days |
+| What resets the count | About 12 mm (half an inch) of rain or melted snow, or most of a winter watering |
+| Amount for shrubs, perennials and lawns | 25 mm (1 inch) over the plant's width: about 5 gallons for a 3 ft shrub, 19 for a 6 ft one |
+| Amount for trees | About 4.5 gallons per foot of width, which approximates 10 gallons per inch of trunk |
+
+For a dormant plant, **Dryness** shows how much of that dry spell has passed, not how dry the soil is.
 
 ## Accuracy
 

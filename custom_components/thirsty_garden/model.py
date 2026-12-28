@@ -36,7 +36,25 @@ MULCH_FACTOR = 0.85
 RANGE = 0.2  # amounts are quoted as +/- 20 %
 
 SOON = 0.6  # share of the easy-to-reach water used up
-COLD_C = 4.0
+COLD_C = 4.4  # 40 F, below which extension services advise against watering
+FROZEN_SOIL_C = 0.5
+SNOW_COVER_M = 0.02
+
+# Dormancy: the last three weeks were cold, or cool while the days are short.
+# A warm spell in January therefore does not wake a tree up.
+DORMANT_C = 4.0
+DORMANT_SHORT_DAYS_C = 7.0
+SHORT_DAY_H = 11.5
+
+# Winter watering, after Colorado State University Extension: about monthly in
+# dry spells, twice a month for evergreens and new plants.
+WINTER_DAYS = 28
+WINTER_DAYS_TENDER = 15
+WINTER_MM = 25.0
+WINTER_RAIN_MM = 12.0  # rain or melted snow that replaces a winter watering
+WINTER_TREE_L_PER_M = 56.0  # 10 gal per inch of trunk, about 4.5 gal/ft of width
+NO_WINTER_WATER = {"vegetable", "annual", "herb", "tropical", "succulent"}
+TREES = {"tree", "fruit tree"}
 
 
 @dataclass(slots=True)
@@ -53,7 +71,11 @@ class Hour:
     rain: float = 0.0  # mm
     rain_prob: float = 100.0  # %
     uv: float = 0.0
-    local_hour: float = 0.0  # local clock time at start, 0-24
+    sun_at: float = 0.0  # position in the day: 0 is sunrise, 1 is sunset
+    sun_step: float = 1 / 12  # how far `sun_at` moves in this hour
+    day_hours: float = 12.0  # length of the day
+    snow_m: float = 0.0  # snow on the ground
+    soil_c: float | None = None  # near-surface soil temperature
 
 
 @dataclass(slots=True)
@@ -65,8 +87,11 @@ class Plant:
     p: float
     spread_cm: float
     evergreen: bool = False
-    sun_start: float = 0.0
-    sun_end: float = 24.0
+    category: str = "perennial"
+    # When direct sun starts and ends, as a share of the day (0 is sunrise, 1 is
+    # sunset). A share, not a clock time, so that it holds in every season.
+    sun_from: float = 0.0
+    sun_to: float = 1.0
     shade: str = "open"
     location: str = "ground"  # ground, raised, pot
     pot_cm: float = 30.0
@@ -103,6 +128,27 @@ class Plant:
         return self.total_mm * self.p
 
     @property
+    def winter_water(self) -> bool:
+        """Whether roots need water in a dry winter."""
+        return self.category not in NO_WINTER_WATER or (
+            self.evergreen and self.category == "herb"
+        )
+
+    @property
+    def winter_days(self) -> int:
+        """Longest dry spell while dormant."""
+        tender = self.evergreen or self.stage != "established"
+        return WINTER_DAYS_TENDER if tender else WINTER_DAYS
+
+    @property
+    def winter_l(self) -> float:
+        """Water the roots should get from one winter watering, in litres."""
+        amount = WINTER_MM * self.area_m2
+        if self.category in TREES and self.location != "pot":
+            amount = min(amount, WINTER_TREE_L_PER_M * self.spread_cm / 100)
+        return amount
+
+    @property
     def demand(self) -> float:
         """Multiplier from reference ET to this plant's water use."""
         value = self.kc * STAGE_KC[self.stage]
@@ -129,8 +175,8 @@ class Result:
     """What to tell the user about one plant."""
 
     ratio: float  # 0 = full, 1 = time to water
-    status: str  # ok, soon, water, urgent
-    hold: str | None  # rain, cold
+    status: str  # ok, soon, water, urgent, dormant
+    hold: str | None  # rain, cold, snow
     deficit_mm: float
     soil_percent: float
     need_l: float  # water the roots are short of
@@ -140,6 +186,7 @@ class Result:
     et_24h_mm: float
     rain_24h_mm: float
     rain_expected_mm: float
+    dormant: bool = False
 
     @property
     def needs_water(self) -> bool:
@@ -186,42 +233,51 @@ def reference_et(
     return max(0.0, et), clear_ratio
 
 
-def window_overlap(hour: float, start: float, end: float) -> float:
-    """Fraction of the clock hour beginning at `hour` inside [start, end)."""
-    if start == end:
-        return 0.0
+def sun_share(hour: Hour, start: float, end: float) -> float:
+    """How much of the hour's daylight falls within [start, end) of the day."""
     if end < start:  # wraps midnight
-        return window_overlap(hour, start, 24) + window_overlap(hour, 0, end)
-    return max(0.0, min(hour + 1, end) - max(hour, start))
+        return min(1.0, sun_share(hour, start, 1) + sun_share(hour, 0, end))
+    up, down = max(0.0, hour.sun_at), min(1.0, hour.sun_at + hour.sun_step)
+    if down <= up:
+        return 0.0
+    return max(0.0, min(down, end) - max(up, start)) / (down - up)
 
 
 def plant_light(hour: Hour, plant: Plant) -> float:
     """Solar radiation reaching the plant, W/m2."""
     if hour.toa <= 0:
         return 0.0
-    share = window_overlap(hour.local_hour, plant.sun_start, plant.sun_end)
+    share = sun_share(hour, plant.sun_from, plant.sun_to)
     beam = share * SHADE_TRANSMISSION[plant.shade]
     sky = beam + (1 - beam) * SKY_VIEW_IN_SHADE
     return hour.direct * beam + hour.diffuse * sky
 
 
-def warmth_factors(hours: list[Hour]) -> list[float]:
-    """Growth activity 0-1 from the trailing 7-day mean temperature."""
-    out: list[float] = []
-    total = 0.0
+def seasons(hours: list[Hour]) -> list[tuple[float, bool]]:
+    """(growth activity 0-1, dormant) for each hour, from past weather only."""
+    out: list[tuple[float, bool]] = []
+    week = weeks = 0.0
     for i, hour in enumerate(hours):
-        total += hour.temp
+        week += hour.temp
+        weeks += hour.temp
         if i >= 168:
-            total -= hours[i - 168].temp
-        mean = total / min(i + 1, 168)
-        out.append(min(1.0, max(0.0, (mean - 4) / 8)))
+            week -= hours[i - 168].temp
+        if i >= 504:
+            weeks -= hours[i - 504].temp
+        week_mean = week / min(i + 1, 168)
+        weeks_mean = weeks / min(i + 1, 504)
+        dormant = weeks_mean < DORMANT_C or (
+            hour.day_hours < SHORT_DAY_H and weeks_mean < DORMANT_SHORT_DAYS_C
+        )
+        activity = 0.0 if dormant else min(1.0, max(0.0, (week_mean - 4) / 8))
+        out.append((activity, dormant))
     return out
 
 
 def _simulate(
     plant: Plant,
     hours: list[Hour],
-    warmth: list[float],
+    season: list[tuple[float, bool]],
     now: float,
     start_ts: float,
     waterings: list[Watering],
@@ -229,7 +285,7 @@ def _simulate(
     """Return (deficit now, next due ts, ET last 24 h, rain last 24 h)."""
     total, ready = plant.total_mm, plant.ready_mm
     demand, area = plant.demand, plant.area_m2
-    dormant = 0.6 if plant.evergreen else 0.3
+    resting = 0.6 if plant.evergreen else 0.3
     events = sorted(waterings, key=lambda w: w.ts)
     index = 0
     deficit = 0.0
@@ -265,7 +321,7 @@ def _simulate(
         )
         if end <= start_ts:
             continue
-        active = dormant + (1 - dormant) * warmth[i]
+        active = resting + (1 - resting) * season[i][0]
         # Past the easy-to-reach water, plants slow down (FAO-56 Ks).
         stress = 1.0
         if deficit > ready:
@@ -289,28 +345,94 @@ def _simulate(
     return now_deficit, None, et24, rain24
 
 
+def _winter_dryness(
+    plant: Plant,
+    hours: list[Hour],
+    now: float,
+    start_ts: float,
+    waterings: list[Watering],
+) -> float:
+    """Dry spell so far as a share of the longest one allowed (0 to 1.3).
+
+    Goes back in time until rain, snow and watering add up to one winter
+    watering. Asking for 60 % of it allows for rounding and light estimates.
+    """
+    credits = [(start_ts, 1.0)]  # known to be well watered then
+    for item in waterings:
+        amount = 1.0
+        if item.liters is not None:
+            amount = item.liters * item.efficiency / (0.6 * plant.winter_l)
+        credits.append((item.ts, amount))
+    if not plant.covered:
+        credits += [
+            (h.start, h.rain / WINTER_RAIN_MM)
+            for h in hours
+            if h.rain and h.start + HOUR <= now
+        ]
+    total = 0.0
+    for ts, amount in sorted(credits, reverse=True):
+        total += amount
+        if total >= 0.999:
+            return min(1.3, max(0.0, now - ts) / 86400 / plant.winter_days)
+    return 1.3
+
+
+def _hold(
+    ahead: list[Hour], current: Hour | None, expected: float, enough: float, urgent: bool
+) -> str | None:
+    """Reason to wait although the plant is dry."""
+    if ahead and max(h.temp for h in ahead[:24]) < COLD_C:
+        return "cold"
+    if current:
+        if current.snow_m >= SNOW_COVER_M:
+            return "snow"
+        if current.soil_c is not None and current.soil_c < FROZEN_SOIL_C:
+            return "cold"
+    if not urgent and expected >= enough:
+        return "rain"
+    return None
+
+
 def assess(
     plant: Plant,
     hours: list[Hour],
     now: float,
     start_ts: float,
     waterings: list[Watering],
-    warmth: list[float] | None = None,
+    season: list[tuple[float, bool]] | None = None,
 ) -> Result:
     """Work out how dry a plant is and how much water it wants."""
-    warmth = warmth if warmth is not None else warmth_factors(hours)
+    season = season if season is not None else seasons(hours)
     deficit, due, et24, rain24 = _simulate(
-        plant, hours, warmth, now, start_ts, waterings
+        plant, hours, season, now, start_ts, waterings
     )
     total, ready = plant.total_mm, plant.ready_mm
     ratio = deficit / ready
+    need = deficit * plant.area_m2
 
+    index = next((i for i, h in enumerate(hours) if h.start + HOUR > now), None)
+    current = hours[index] if index is not None else None
+    dormant = season[index if index is not None else -1][1] if hours else False
     ahead = [h for h in hours if now < h.start + HOUR <= now + 48 * HOUR]
     expected = 0.0
     if not plant.covered:
         expected = sum(h.rain * h.rain_prob / 100 * RAIN_EFFICIENCY for h in ahead)
+    enough = 0.5 * deficit
 
-    if deficit >= ready + 0.5 * (total - ready):
+    if dormant and not plant.winter_water:
+        ratio, need, due = 0.0, 0.0, None
+    elif dormant:
+        dry = _winter_dryness(plant, hours, now, start_ts, waterings)
+        if dry >= ratio:
+            ratio = dry
+            due = now + max(0.0, 1 - dry) * plant.winter_days * 86400
+            enough = 0.6 * WINTER_RAIN_MM
+        need = max(need, plant.winter_l)
+
+    urgent = need > 0 and deficit >= ready + 0.5 * (total - ready)
+    if dormant and not plant.winter_water:
+        status = "dormant"
+    elif urgent:
         status = "urgent"
     elif ratio >= 1:
         status = "water"
@@ -318,14 +440,10 @@ def assess(
         status = "soon"
     else:
         status = "ok"
-
     hold = None
-    if ahead and max(h.temp for h in ahead[:24]) < COLD_C:
-        hold = "cold"
-    elif status != "urgent" and ratio >= SOON and expected >= 0.5 * deficit:
-        hold = "rain"
+    if status in ("soon", "water", "urgent"):
+        hold = _hold(ahead, current, expected, enough, urgent)
 
-    need = deficit * plant.area_m2
     return Result(
         ratio=ratio,
         status=status,
@@ -339,6 +457,7 @@ def assess(
         et_24h_mm=et24,
         rain_24h_mm=rain24,
         rain_expected_mm=expected,
+        dormant=dormant,
     )
 
 

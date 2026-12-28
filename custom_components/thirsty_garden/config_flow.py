@@ -42,6 +42,7 @@ from .const import (
     SENSOR_KEYS,
     SUBENTRY_PLANT,
 )
+from .coordinator import PLANT_DEFAULTS, longest_day
 from .model import SHADE_TRANSMISSION, STAGE_ROOTS, WATER_NEED_KC
 from .plants import (
     PlantDatabase,
@@ -369,7 +370,20 @@ class PlantFlow(ConfigSubentryFlow):
         }
 
     def _placeholders(self, species: dict[str, Any]) -> dict[str, str]:
+        day = longest_day(self.hass)
+
+        def clock(hours: float) -> str:
+            minutes = round(hours * 60) % 1440
+            hour, minute = divmod(minutes, 60)
+            if not _is_us(self.hass):
+                return f"{hour:02}:{minute:02}"
+            return f"{(hour - 1) % 12 + 1}:{minute:02} {'AM' if hour < 12 else 'PM'}"
+
         return {
+            "max_hours": f"{day.hours:.1f}",
+            "solstice": f"{day.date:%B} {day.date.day}",
+            "sunrise": clock(day.sunrise),
+            "sunset": clock(day.sunset),
             "plant": species["name"],
             "scientific": species.get("scientific") or "generic entry",
             "need": f"{round(species['kc'] * 100)}%",
@@ -396,18 +410,10 @@ class PlantFlow(ConfigSubentryFlow):
                 return self.async_create_entry(title=user_input["name"], data=data)
         window = {"full": (8, 18), "part": (8, 12), "shade": (8, 10)}[species["sun"]]
         defaults = {
+            **PLANT_DEFAULTS,
             "sun_start": f"{window[0]:02}:00:00",
             "sun_end": f"{window[1]:02}:00:00",
-            "shade": "open",
-            "location": "ground",
             "spread_cm": species["spread_cm"],
-            "pot_cm": 30.5,
-            "soil": "loam",
-            "stage": "established",
-            "water_need": "auto",
-            "mulch": False,
-            "covered": False,
-            "emitters": 0,
             "emitter_lph": LITERS_PER_GALLON if _is_us(self.hass) else 4,
         }
         schema = self._details_schema(
@@ -438,7 +444,9 @@ class PlantFlow(ConfigSubentryFlow):
                     title=user_input["name"],
                     data_updates=self._to_data(user_input),
                 )
-        schema = self._details_schema(dict(subentry.data), subentry.title, False)
+        schema = self._details_schema(
+            {**PLANT_DEFAULTS, **subentry.data}, subentry.title, False
+        )
         if user_input:
             schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(

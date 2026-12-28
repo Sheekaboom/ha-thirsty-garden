@@ -4,6 +4,7 @@ const STATUS = {
   soon: "Getting dry",
   water: "Needs water",
   urgent: "Overdue",
+  dormant: "Dormant, no water needed",
 };
 const SUN = { full: "full sun", part: "part shade", shade: "shade" };
 
@@ -101,7 +102,7 @@ class ThirstyGardenCard extends HTMLElement {
       });
     const dir = this._config?.sort === "green_first" ? 1 : -1;
     return list.sort(
-      (x, y) => dir * (Number(x.state.state) - Number(y.state.state)) || x.name.localeCompare(y.name)
+      (x, y) => (x.a.status === "dormant") - (y.a.status === "dormant") || dir * (Number(x.state.state) - Number(y.state.state)) || x.name.localeCompare(y.name)
     );
   }
 
@@ -152,7 +153,11 @@ class ThirstyGardenCard extends HTMLElement {
 
   _summary(a) {
     if (a.hold === "cold") return "Wait: too cold to water";
+    if (a.hold === "snow") return "Wait: snow on the ground";
     if (a.hold === "rain") return "Wait: rain expected";
+    if (a.dormant && a.status !== "dormant")
+      return a.needs_water ? "Dormant, but needs a winter watering"
+        : `Dormant${a.next_watering ? `, check ${this._day(a.next_watering)}` : ""}`;
     if (a.status === "ok" || a.status === "soon") {
       const when = a.next_watering ? `water ${this._day(a.next_watering)}` : "nothing due this week";
       return `${STATUS[a.status]}, ${when}`;
@@ -167,12 +172,18 @@ class ThirstyGardenCard extends HTMLElement {
   _detail(p) {
     const { a } = p;
     const notes = [];
+    const asleep = a.status === "dormant";
     if (a.hold === "rain")
       notes.push(`About ${this._rain(a.rain_expected_48h_mm)} of useful rain is expected in the next two days.`);
+    if (a.hold === "snow")
+      notes.push("Snow is covering the ground and will water it as it melts.");
+    if (a.dormant && !asleep)
+      notes.push("It is dormant, but its roots still need an occasional drink in a dry winter. Water around midday.");
+    if (asleep) notes.push("It is dormant for the winter, or finished for the year.");
     if (a.hold === "cold")
-      notes.push("Hold off until a day above about 40 °F (4 °C), when the ground can take in water.");
+      notes.push("Hold off until a day above about 40 °F (4 °C), when the ground is not frozen.");
     const full = a.soil_water_percent >= 98;
-    if (full) notes.push("The soil is full, so it needs no water now.");
+    if (asleep) { /* said above */ } else if (full && !a.dormant) notes.push("The soil is full, so it needs no water now.");
     else if (!a.needs_water && !a.hold) notes.push("No need to water yet. The amounts below would top it up today.");
     if (a.prefers_sun === "full" && a.sun_hours < 6)
       notes.push(`Prefers full sun but gets about ${a.sun_hours} hours.`);
@@ -183,14 +194,14 @@ class ThirstyGardenCard extends HTMLElement {
     return `<div class="detail">
       ${photo ? `<img class="photo" src="${esc(photo)}" alt="${esc(a.species)}" loading="lazy" referrerpolicy="no-referrer">` : ""}
       ${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}
-      ${full ? "" : `<div class="figures">
+      ${asleep || (full && !a.dormant) ? "" : `<div class="figures">
         <div><div class="label">Drip at the base</div><div class="value">${this._volume(a)}</div>${drip}</div>
         <div><div class="label">With a hose</div><div class="value">${this._time(a.hose_minutes)}</div></div>
       </div>`}
-      <div class="label">Soil water left: ${Number(a.soil_water_percent)}%</div>
-      <div class="bar"><i style="width:${Number(a.soil_water_percent)}%"></i></div>
+      ${a.dormant ? "" : `<div class="label">Soil water left: ${Number(a.soil_water_percent)}%</div>
+      <div class="bar"><i style="width:${Number(a.soil_water_percent)}%"></i></div>`}
       <p class="note">${esc(a.species)}${a.scientific_name ? ` <i>(${esc(a.scientific_name)})</i>` : ""}.
-        Prefers ${SUN[a.prefers_sun] || "sun"}; sun ${esc(a.sun_window.replace("-", "–"))}.
+        Prefers ${SUN[a.prefers_sun] || "sun"}; sun ${esc(a.sun_window.replace("-", "–"))} in midsummer.
         Last watered ${this._day(a.last_watered)}${this._amount(a.last_amount_liters)}.
         Rain in the last 24 hours: ${this._rain(a.rain_24h_mm)}.
         ${info ? `<a href="${esc(info)}" target="_blank" rel="noreferrer">Plant info</a>` : ""}</p>
@@ -242,7 +253,7 @@ class ThirstyGardenCard extends HTMLElement {
     const rows = plants
       .map((p) => {
         const open = this._open === p.id;
-        return `<li style="--c:hsl(${Number(p.a.hue)} 65% 45%)">
+        return `<li style="--c:${p.a.status === "dormant" ? "hsl(210 8% 60%)" : `hsl(${Number(p.a.hue)} 65% 45%)`}">
           <button class="row" data-row="${esc(p.id)}" aria-expanded="${open}">
             <span class="dot"></span>
             <span><div class="name">${esc(p.name)}</div><div class="sub">${esc(this._summary(p.a))}</div></span>

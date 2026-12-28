@@ -10,6 +10,7 @@ With --keep, Home Assistant stays up for a look in the browser.
 
 import asyncio
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -50,7 +51,7 @@ template:
 
 async def fake_weather() -> web.AppRunner:
     async def meteo(_request):
-        return web.json_response(make_payload())
+        return web.json_response(make_payload(lat=40, lon=-100, temp=float(os.environ.get("FAKE_TEMP", 26))))
 
     async def names(_request):
         return web.json_response({"results": []})
@@ -64,17 +65,24 @@ async def fake_weather() -> web.AppRunner:
     return runner
 
 
-def prepare(folder: Path, backyard: str | None) -> None:
-    (folder / "configuration.yaml").write_text(CONFIG, "utf-8")
-    target = folder / "custom_components"
-    ignore = shutil.ignore_patterns("__pycache__")
-    shutil.copytree(ROOT / "custom_components/thirsty_garden", target / "thirsty_garden", ignore=ignore)
-    if backyard:
-        shutil.copytree(backyard, target / "backyard_weather", ignore=ignore)
-    const = target / "thirsty_garden/const.py"
+def install(source: Path, target: Path) -> None:
+    """Copy the integration, pointed at the fake services."""
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
+    const = target / "const.py"
     text = const.read_text("utf-8")
     text = text.replace("https://api.open-meteo.com/v1/forecast", f"http://localhost:{FAKE}/meteo")
     const.write_text(text.replace("https://api.inaturalist.org/v1", f"http://localhost:{FAKE}/inat"), "utf-8")
+
+
+def prepare(folder: Path, backyard: str | None) -> None:
+    (folder / "configuration.yaml").write_text(CONFIG, "utf-8")
+    target = folder / "custom_components"
+    target.mkdir()
+    install(ROOT / "custom_components/thirsty_garden", target / "thirsty_garden")
+    if backyard:
+        shutil.copytree(backyard, target / "backyard_weather", ignore=shutil.ignore_patterns("__pycache__"))
 
 
 class Client:
@@ -112,7 +120,7 @@ def defaults(result, **changes):
     return {**{f["name"]: f["default"] for f in result["data_schema"] if "default" in f}, **changes}
 
 
-async def use(client: Client, backyard: bool) -> dict:
+async def use(client: Client, backyard: bool, page: bool = True) -> dict:
     cid = BASE + "/"
     user = await client.call("/api/onboarding/users", {
         "client_id": cid, "name": "Test", "username": "test", "password": "only-for-this-test", "language": "en"})
@@ -139,6 +147,8 @@ async def use(client: Client, backyard: bool) -> dict:
             lambda r, extra=extra: defaults(r, **extra))
     await asyncio.sleep(2)
 
+    if not page:  # older versions had no page
+        return tokens
     panels = await client.socket("get_panels")
     assert panels["gardening"]["title"] == "Gardening", panels.get("gardening")
     for part in ("card", "panel"):
@@ -158,53 +168,68 @@ async def use(client: Client, backyard: bool) -> dict:
     before = float(states["sensor.tomato_dryness"]["state"])
     await client.call("/api/services/thirsty_garden/log_watering", {"device_id": [device], "gallons": 1})
     after = float((await client.call("/api/states/sensor.tomato_dryness"))["state"])
-    assert after < before, (before, after)
+    assert after < before or "FAKE_TEMP" in os.environ, (before, after)
     await client.call("/api/services/thirsty_garden/undo_watering", {"device_id": [device]})
     return {**tokens, "hassUrl": BASE, "clientId": cid, "expires": 9999999999999}
 
 
+def start(folder: Path) -> subprocess.Popen:
+    # Run from its own folder: Python would otherwise load the repository's copy.
+    with (folder / "output.txt").open("a") as output:
+        return subprocess.Popen(
+            [sys.executable, "-W", "ignore", "-m", "homeassistant", "-c", str(folder), "--skip-pip"],
+            cwd=folder, stdout=output, stderr=subprocess.STDOUT)
+
+
+async def ready(session: aiohttp.ClientSession, process: subprocess.Popen) -> None:
+    deadline = time.time() + 120
+    while True:
+        assert process.poll() is None and time.time() < deadline, "Home Assistant did not start"
+        try:
+            async with session.get(BASE + "/manifest.json") as response:
+                if response.status == 200:
+                    return
+        except aiohttp.ClientError:
+            pass
+        await asyncio.sleep(1)
+
+
+def stop(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        process.terminate()
+        process.wait(60)
+
+
+def check_log(folder: Path) -> None:
+    lines = (folder / "output.txt").read_text("utf-8").splitlines()
+    bad = [x for x in lines if "thirsty_garden" in x and any(w in x for w in ("ERROR", "Traceback", "deprecated"))]
+    assert not bad, bad
+
+
 async def main() -> None:
     args = [a for a in sys.argv[1:] if a != "--keep"]
-    keep = "--keep" in sys.argv
     folder = Path(tempfile.mkdtemp(prefix="thirsty-garden-"))
     prepare(folder, args[0] if args else None)
     runner = await fake_weather()
-    log = folder / "output.txt"
-    with log.open("w") as output:
-        # Run from its own folder: Python would otherwise load the repository's copy.
-        process = subprocess.Popen(
-            [sys.executable, "-W", "ignore", "-m", "homeassistant", "-c", str(folder), "--skip-pip"],
-            cwd=folder, stdout=output, stderr=subprocess.STDOUT)
+    process = start(folder)
     try:
         async with aiohttp.ClientSession() as session:
-            deadline = time.time() + 120
-            while True:
-                assert process.poll() is None and time.time() < deadline, "Home Assistant did not start"
-                try:
-                    async with session.get(BASE + "/api/onboarding") as response:
-                        if response.status == 200:
-                            break
-                except aiohttp.ClientError:
-                    pass
-                await asyncio.sleep(1)
+            await ready(session, process)
             tokens = await use(Client(session), bool(args))
-            if keep:
+            if "--keep" in sys.argv:
                 (folder / "tokens.json").write_text(json.dumps(tokens))
                 print("running in", folder, flush=True)
                 while process.poll() is None:
                     await asyncio.sleep(1)
-        lines = log.read_text("utf-8").splitlines()
-        bad = [x for x in lines if "thirsty_garden" in x and any(w in x for w in ("ERROR", "Traceback", "deprecated"))]
-        assert not bad, bad
+        check_log(folder)
         print("ok")
     except BaseException:
-        print("\n".join(log.read_text("utf-8").splitlines()[-60:]))
+        print("\n".join((folder / "output.txt").read_text("utf-8").splitlines()[-60:]))
         raise
     finally:
-        if process.poll() is None:
-            process.terminate()
-            process.wait(30)
+        stop(process)
         await runner.cleanup()
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

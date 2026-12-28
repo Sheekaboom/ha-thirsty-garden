@@ -21,9 +21,10 @@ INAT = re.compile(r"https://api\.inaturalist\.org/v1/taxa/autocomplete.*")
 
 @pytest.fixture
 async def entry(hass, aioclient_mock, payload):
-    await hass.config.async_set_time_zone("UTC")  # the fake sun runs on UTC
+    await hass.config.async_set_time_zone("UTC")
+    hass.config.latitude = hass.config.longitude = 0
     hass.config.units = US_CUSTOMARY_SYSTEM
-    aioclient_mock.get(METEO, json=payload())
+    aioclient_mock.get(METEO, json=payload(lat=0, lon=0))
     aioclient_mock.get(INAT, json={"results": [
         {"id": 77, "name": "Echinacea angustifolia", "rank": "species",
          "iconic_taxon_name": "Plantae", "preferred_common_name": "narrow-leaved coneflower"},
@@ -394,3 +395,19 @@ async def test_station_without_uv_sensor(hass, entry, monkeypatch):
     assert source.state == "local"
     assert source.attributes["uv"] == "Open-Meteo"
     assert source.attributes["temperature"] == "sensor.wx_temperature (1 of the last 24 hours)"
+
+
+async def test_form_explains_midsummer_sun(hass, entry):
+    hass.config.latitude, hass.config.longitude = 40, -100
+    await hass.config.async_set_time_zone("America/Chicago")
+    flows = hass.config_entries.subentries
+    r = await flows.async_init((entry.entry_id, "plant"), context={"source": "user"})
+    r = await flows.async_configure(r["flow_id"], {"query": "tomato"})
+    r = await flows.async_configure(r["flow_id"], {"match": "local:0"})
+    text = r["description_placeholders"]
+    assert text["max_hours"] == "15.0" and text["solstice"] == "June 21"
+    assert text["sunrise"] == "6:11 AM" and text["sunset"] == "9:11 PM"
+    # southern summer
+    hass.config.latitude = -34
+    r = await flows.async_configure(r["flow_id"], {**r["data_schema"]({}), "sun_end": "08:00:00"})
+    assert r["errors"] and r["description_placeholders"]["solstice"] == "December 21"

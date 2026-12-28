@@ -16,6 +16,7 @@ A Home Assistant integration that tells you which outdoor plants need water, and
 | How much to give, in gallons by drip or minutes by hose | [How amounts are worked out](docs/how-it-works.md#how-much-to-give) |
 | 157 built-in plants and trees, plus online lookup | [Adding plants](docs/plants.md) |
 | A Gardening page in the sidebar, added for you | [Dashboard and automations](docs/automations.md) |
+| Knows the season: dormancy in cold winters, and a drink for trees in dry ones | [Seasons and dormancy](docs/how-it-works.md#seasons-and-dormancy) |
 | Uses [Backyard Weather](https://github.com/Sheekaboom/ha-backyard-weather) if installed, or any sensors you choose | [Weather sensors](docs/weather-sensors.md) |
 | Record what you really gave, and when | [Logging water](docs/logging-water.md) |
 | Reminders and smart valves | [Dashboard and automations](docs/automations.md) |

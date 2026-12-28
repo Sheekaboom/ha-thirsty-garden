@@ -18,7 +18,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add one per plant."""
-    for sub in entry.runtime_data.subentries.values():
+    for sub in entry.runtime_data.readable:
         async_add_entities(
             [WateredButton(entry.runtime_data, sub, "watered")],
             config_subentry_id=sub.subentry_id,

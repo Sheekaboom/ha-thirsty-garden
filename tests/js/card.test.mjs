@@ -17,7 +17,7 @@ await import("../../custom_components/thirsty_garden/www/thirsty-garden-card.js"
 await import("../../custom_components/thirsty_garden/www/thirsty-garden-panel.js");
 
 const attributes = (extra = {}) => ({
-  status: "water", hold: null, needs_water: true, hue: 10, soil_water_percent: 40,
+  status: "water", hold: null, dormant: false, needs_water: true, hue: 10, soil_water_percent: 40,
   drip_gallons: [1.5, 2.25], drip_liters: [5.7, 8.5], drip_minutes: null, hose_minutes: [0.4, 0.6],
   next_watering: null, last_watered: new Date().toISOString(), last_amount_liters: null,
   has_emitters: false, rain_24h_mm: 0, rain_expected_48h_mm: 0, species: "Tomato",
@@ -116,4 +116,26 @@ test("the page shows settings only to administrators, and the menu only when nee
   panel.narrow = true;
   assert.equal(panel._menu.hidden, false);
   assert.equal(panel._edit.style.display, "");
+});
+
+test("dormant plants are grey, last, and ask for nothing", () => {
+  const resting = { status: "dormant", dormant: true, needs_water: false, hue: 120 };
+  for (const sort of ["dry_first", "green_first"]) {
+    const card = make([["Resting", 0, resting], ["Awake", 20, { status: "ok", needs_water: false }]]);
+    card.setConfig({ sort });
+    assert.ok(html(card).indexOf("Awake") < html(card).indexOf("Resting"));
+    card._open = "sensor.p0";
+    card._render();
+    assert.match(html(card), /Dormant, no water needed/);
+    assert.match(html(card), /hsl\(210 8% 60%\)/);
+    assert.ok(!html(card).includes("Drip at the base"));
+  }
+});
+
+test("a winter drink is explained", () => {
+  const card = make([["Tree", 105, { dormant: true, soil_water_percent: 99 }]]);
+  card._open = "sensor.p0";
+  card._render();
+  assert.match(html(card), /needs a winter watering/);
+  assert.match(html(card), /Drip at the base/);
 });

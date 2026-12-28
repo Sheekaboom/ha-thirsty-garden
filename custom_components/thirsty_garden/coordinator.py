@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import logging
-from typing import Any
+from typing import Any, NamedTuple
 
 from aiohttp import ClientError
 
@@ -30,8 +30,9 @@ from .model import (
     Result,
     Watering,
     assess,
-    warmth_factors,
+    seasons,
 )
+from .season import summer_solstice
 from .weather import (
     choose_sensors,
     fetch_local,
@@ -54,7 +55,61 @@ def clock_to_hours(value: str) -> float:
     return int(hour) + int(minute) / 60
 
 
-def plant_from_data(data: dict[str, Any]) -> Plant:
+class LongestDay(NamedTuple):
+    """The longest day of the year at home, in local clock hours."""
+
+    date: datetime
+    sunrise: float
+    sunset: float
+    hours: float
+
+    def share(self, clock: float) -> float:
+        """Clock time as a share of the day: 0 is sunrise, 1 is sunset."""
+        return (clock - self.sunrise) / max(self.hours, 0.01)
+
+    def sun_hours(self, start: float, end: float) -> float:
+        """Hours of direct sun between two clock times."""
+        if end < start:
+            return self.sun_hours(start, 24) + self.sun_hours(0, end)
+        return max(0.0, min(end, self.sunset) - max(start, self.sunrise))
+
+
+def longest_day(hass: HomeAssistant) -> LongestDay:
+    """Work out the summer solstice for the home location."""
+    noon, hours = summer_solstice(
+        dt_util.now().year, hass.config.latitude, hass.config.longitude
+    )
+    local = dt_util.as_local(dt_util.utc_from_timestamp(noon))
+    middle = local.hour + local.minute / 60
+    return LongestDay(local, middle - hours / 2, middle + hours / 2, hours)
+
+
+# Used for settings that a plant saved by an older version does not have.
+# Give every new plant setting a default here, so that old plants keep working.
+PLANT_DEFAULTS: dict[str, Any] = {
+    "sun_start": "08:00:00",
+    "sun_end": "18:00:00",
+    "shade": "open",
+    "location": "ground",
+    "spread_cm": 60,
+    "pot_cm": 30.5,
+    "soil": "loam",
+    "stage": "established",
+    "water_need": "auto",
+    "mulch": False,
+    "covered": False,
+    "emitters": 0,
+    "emitter_lph": 4,
+    "baseline_ts": 0,
+}
+
+
+def plant_settings(subentry: ConfigSubentry) -> dict[str, Any]:
+    """A plant's saved settings, completed with defaults."""
+    return {**PLANT_DEFAULTS, **subentry.data}
+
+
+def plant_from_data(data: dict[str, Any], day: LongestDay) -> Plant:
     """Build the model's plant from stored settings."""
     species = data["species"]
     need = data.get("water_need", "auto")
@@ -64,8 +119,9 @@ def plant_from_data(data: dict[str, Any]) -> Plant:
         p=species["p"],
         spread_cm=data["spread_cm"],
         evergreen=species.get("evergreen", False),
-        sun_start=clock_to_hours(data["sun_start"]),
-        sun_end=clock_to_hours(data["sun_end"]),
+        category=species.get("category", "perennial"),
+        sun_from=day.share(clock_to_hours(data["sun_start"])),
+        sun_to=day.share(clock_to_hours(data["sun_end"])),
         shade=data["shade"],
         location=data["location"],
         pot_cm=data["pot_cm"],
@@ -91,7 +147,7 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
             update_interval=UPDATE_INTERVAL,
         )
         self.hours: list[Hour] = []
-        self.warmth: list[float] = []
+        self.season: list[tuple[float, bool]] = []
         self.weather: dict[str, float] = {}
         self.sensors: dict[str, str] = {}
         self.local_hours: dict[str, int] = {}
@@ -109,6 +165,11 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
             for key, sub in self.config_entry.subentries.items()
             if sub.subentry_type == SUBENTRY_PLANT
         }
+
+    @property
+    def readable(self) -> list[ConfigSubentry]:
+        """Plants that could be assessed, and so can have entities."""
+        return [sub for key, sub in self.subentries.items() if key in (self.data or {})]
 
     @property
     def hose_lpm(self) -> float:
@@ -162,29 +223,43 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
                 for key, rows in local.items()
             }
         self.hours = hours
-        self.warmth = warmth_factors(hours)
+        self.season = seasons(hours)
         self.weather = summary(hours, dt_util.utcnow().timestamp())
         while True:
             revision = self._revision
-            jobs = {
-                key: (plant_from_data(dict(sub.data)), *self._history(key))
-                for key, sub in self.subentries.items()
-            }
+            jobs = {}
+            for key, sub in self.subentries.items():
+                try:
+                    jobs[key] = self._job(key)
+                except (AttributeError, KeyError, TypeError, ValueError) as err:
+                    # One unreadable plant must not take the others down.
+                    _LOGGER.error("Could not read plant %s: %r", sub.title, err)
             result = await self.hass.async_add_executor_job(self._assess_all, jobs)
             # Start over if a watering was logged while the numbers were running.
             if revision == self._revision:
                 return result
 
+    def _job(self, plant_id: str) -> tuple[Plant, float, list[Watering]]:
+        """Everything needed to assess one plant."""
+        settings = plant_settings(self.subentries[plant_id])
+        plant = plant_from_data(settings, longest_day(self.hass))
+        return plant, *self._history(plant_id)
+
     def _assess_all(self, jobs: dict[str, tuple]) -> dict[str, Result]:
         now = dt_util.utcnow().timestamp()
-        return {
-            key: assess(plant, self.hours, now, start, events, self.warmth)
-            for key, (plant, start, events) in jobs.items()
-        }
+        results = {}
+        for key, (plant, start, events) in jobs.items():
+            try:
+                results[key] = assess(
+                    plant, self.hours, now, start, events, self.season
+                )
+            except (ArithmeticError, KeyError, TypeError, ValueError) as err:
+                _LOGGER.error("Could not assess plant %s: %r", key, err)
+        return results
 
     def _history(self, plant_id: str) -> tuple[float, list[Watering]]:
         """When the simulation starts, and what was watered since."""
-        start = self.subentries[plant_id].data["baseline_ts"]
+        start = plant_settings(self.subentries[plant_id])["baseline_ts"]
         events = [
             Watering(item["ts"], item.get("liters"), item.get("eff", 0.9))
             for item in self._log.get(plant_id, [])
@@ -196,7 +271,7 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
     def last_watered(self, plant_id: str) -> datetime:
         """Latest logged watering, or the date given when the plant was added."""
         stamps = [item["ts"] for item in self._log.get(plant_id, [])]
-        stamps.append(self.subentries[plant_id].data["baseline_ts"])
+        stamps.append(plant_settings(self.subentries[plant_id])["baseline_ts"])
         return dt_util.utc_from_timestamp(max(stamps))
 
     def last_amount(self, plant_id: str) -> float | None:
@@ -235,6 +310,5 @@ class GardenCoordinator(DataUpdateCoordinator[dict[str, Result]]):
 
     @callback
     def _async_recalculate(self, plant_id: str) -> None:
-        plant = plant_from_data(dict(self.subentries[plant_id].data))
-        results = self._assess_all({plant_id: (plant, *self._history(plant_id))})
+        results = self._assess_all({plant_id: self._job(plant_id)})
         self.async_set_updated_data({**(self.data or {}), **results})

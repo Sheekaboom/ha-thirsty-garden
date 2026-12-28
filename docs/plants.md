@@ -34,7 +34,7 @@ Built-in trees include apple (with Granny Smith and Honeycrisp), pear, peach, ap
 
 | Setting | Notes |
 |---|---|
-| Sun reaches it from / leaves it at | Direct sun only |
+| Sun reaches it from / leaves it at | Direct sun around the summer solstice. The form shows the longest possible day at your location. See [Sun and shade](how-it-works.md#sun-and-shade) |
 | Light during those hours | Open, lightly filtered, dappled or none |
 | Where it grows | Ground, raised bed or pot |
 | Plant width, pot width | Pot width is used only for pots |

@@ -7,7 +7,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import GardenCoordinator
+from .coordinator import GardenCoordinator, plant_settings
 from .model import Result
 
 
@@ -22,7 +22,7 @@ class PlantEntity(CoordinatorEntity[GardenCoordinator]):
         """Set up."""
         super().__init__(coordinator)
         self.plant_id = subentry.subentry_id
-        self.settings = subentry.data
+        self.settings = plant_settings(subentry)
         self._attr_translation_key = key
         self._attr_unique_id = f"{subentry.subentry_id}_{key}"
         species = subentry.data["species"]

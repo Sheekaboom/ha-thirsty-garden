@@ -90,11 +90,11 @@
         },
         "details": {
           "title": "About this plant",
-          "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).",
+          "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).\n\nFor the sun times, picture the longest day of the year, around {solstice}. Your location then gets at most {max_hours} hours of sun, from about {sunrise} to {sunset}. A rough guess is fine; other seasons are worked out from it.",
           "data": {
             "name": "Name",
-            "sun_start": "Sun reaches it from",
-            "sun_end": "Sun leaves it at",
+            "sun_start": "Sun reaches it from (midsummer)",
+            "sun_end": "Sun leaves it at (midsummer)",
             "shade": "Light during those hours",
             "location": "Where it grows",
             "spread": "Plant width",
@@ -118,11 +118,11 @@
         },
         "reconfigure": {
           "title": "Edit plant",
-          "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).",
+          "description": "**{plant}** ({scientific})\n\nPrefers {sun}. Uses about {need} as much water as a lawn-grass reference (source: {basis}).\n\nFor the sun times, picture the longest day of the year, around {solstice}. Your location then gets at most {max_hours} hours of sun, from about {sunrise} to {sunset}. A rough guess is fine; other seasons are worked out from it.",
           "data": {
             "name": "Name",
-            "sun_start": "Sun reaches it from",
-            "sun_end": "Sun leaves it at",
+            "sun_start": "Sun reaches it from (midsummer)",
+            "sun_end": "Sun leaves it at (midsummer)",
             "shade": "Light during those hours",
             "location": "Where it grows",
             "spread": "Plant width",

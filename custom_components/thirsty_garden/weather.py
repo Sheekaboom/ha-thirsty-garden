@@ -11,7 +11,6 @@ from aiohttp import ClientSession, ClientTimeout
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 
 from .const import (
     BACKYARD_DOMAIN,
@@ -29,6 +28,7 @@ from .const import (
     SENSOR_KEYS,
 )
 from .model import HOUR, Hour
+from .season import sun_day
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,6 +43,8 @@ VARIABLES = (
     "precipitation_probability",
     "uv_index",
 )
+# Nice to have: left out of the result if Open-Meteo has no value.
+OPTIONAL = ("snow_depth", "soil_temperature_6cm")
 SNOW_C = 1.5
 UNITS = {
     CONF_TEMP: {"temperature": "°C"},
@@ -60,7 +62,7 @@ async def fetch_open_meteo(
         # and it keeps the exact home address out of the request.
         "latitude": f"{latitude:.2f}",
         "longitude": f"{longitude:.2f}",
-        "hourly": ",".join(VARIABLES),
+        "hourly": ",".join(VARIABLES + OPTIONAL),
         "past_days": str(PAST_DAYS),
         "forecast_days": str(FORECAST_DAYS),
         "timeformat": "unixtime",
@@ -72,21 +74,26 @@ async def fetch_open_meteo(
     ) as response:
         response.raise_for_status()
         payload = await response.json()
-    return parse_open_meteo(payload)
+    return parse_open_meteo(payload, latitude, longitude)
 
 
-def parse_open_meteo(payload: dict[str, Any]) -> list[Hour]:
+def parse_open_meteo(
+    payload: dict[str, Any], latitude: float, longitude: float
+) -> list[Hour]:
     """Turn the API payload into hours, skipping any with missing basics."""
     data = payload["hourly"]
     columns = [data[name] for name in VARIABLES]
+    nothing = [None] * len(data["time"])
+    columns += [data.get(name) or nothing for name in OPTIONAL]
     hours: list[Hour] = []
     for stamp, *values in zip(data["time"], *columns, strict=True):
-        temp, rh, wind, direct, diffuse, toa, rain, prob, uv = values
+        temp, rh, wind, direct, diffuse, toa, rain, prob, uv, snow, soil = values
         if None in (temp, rh, wind, direct, diffuse, toa):
             continue
         # Radiation and rain are for the hour *ending* at the timestamp.
         start = int(stamp) - HOUR
-        local = dt_util.as_local(dt_util.utc_from_timestamp(start))
+        noon, day_hours = sun_day(start, latitude, longitude)
+        step = 1 / max(day_hours, 0.01)
         hours.append(
             Hour(
                 start=start,
@@ -99,7 +106,11 @@ def parse_open_meteo(payload: dict[str, Any]) -> list[Hour]:
                 rain=rain or 0.0,
                 rain_prob=100.0 if prob is None else prob,
                 uv=uv or 0.0,
-                local_hour=local.hour + local.minute / 60,
+                sun_at=0.5 + (start - noon) / HOUR * step,
+                sun_step=step,
+                day_hours=day_hours,
+                snow_m=snow or 0.0,
+                soil_c=soil,
             )
         )
     if not hours:

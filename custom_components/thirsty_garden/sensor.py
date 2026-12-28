@@ -27,7 +27,12 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LITERS_PER_GALLON, SENSOR_KEYS
-from .coordinator import GardenConfigEntry, GardenCoordinator, clock_to_hours
+from .coordinator import (
+    GardenConfigEntry,
+    GardenCoordinator,
+    clock_to_hours,
+    longest_day,
+)
 from .entity import PlantEntity
 from .model import RANGE, Result, hue
 
@@ -81,7 +86,7 @@ async def async_setup_entry(
     """Add the sensors."""
     coordinator = entry.runtime_data
     async_add_entities([ThirstyCount(coordinator), WeatherSource(coordinator)])
-    for sub in coordinator.subentries.values():
+    for sub in coordinator.readable:
         async_add_entities(
             [
                 (DrynessSensor if d.key == "dryness" else PlantSensor)(
@@ -126,10 +131,13 @@ class DrynessSensor(PlantSensor):
         species = data["species"]
         lpm = self.coordinator.hose_lpm
         emitters = data["emitters"] * data["emitter_lph"]
-        sun = (clock_to_hours(data["sun_end"]) - clock_to_hours(data["sun_start"])) % 24
+        sun = longest_day(self.hass).sun_hours(
+            clock_to_hours(data["sun_start"]), clock_to_hours(data["sun_end"])
+        )
         return {
             "status": r.status,
             "hold": r.hold,
+            "dormant": r.dormant,
             "needs_water": r.needs_water,
             "hue": hue(r.ratio),
             "soil_water_percent": round(r.soil_percent),

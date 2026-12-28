@@ -19,6 +19,7 @@ flowchart LR
     CF["config_flow.py<br/>screens"] --> PL["plants.py<br/>lookup"]
     PL --> DB[("data/plants.json")]
     CF --> CO["coordinator.py<br/>updates and log"]
+    SE["season.py<br/>daylight"] --> WE
     WE["weather.py<br/>online and local"] --> CO
     MO["model.py<br/>water balance"] --> CO
     CO --> EN["sensor.py<br/>binary_sensor.py<br/>button.py"]
@@ -38,12 +39,24 @@ Every push to `main`, every pull request, and once a week:
 | Job | Checks |
 |---|---|
 | Integration tests | The water model against a published FAO-56 example, setup and editing, sensors, logging, privacy and bad input |
-| Newest Home Assistant | Starts the latest release, adds plants and logs water, alone and with Backyard Weather |
+| Newest Home Assistant | Starts the latest release, adds plants and logs water, alone and with Backyard Weather. Then installs each older version, adds plants, updates to this one, and checks that every plant, setting, log entry and entity is still there |
 | Dashboard card tests | Sorting, units, amount entry, and that outside text cannot become page code |
 | Home Assistant validation | `hassfest`, Home Assistant's own checker |
 | HACS validation | That HACS can install the repository |
 
 Dependabot suggests updates monthly. `habluetooth` is pinned in `requirements_test.txt` only because the test package needs the exact version that matches its Home Assistant release, so update the two together.
+
+## Never lose a plant
+
+`tests/saved` holds what each released version really stored. `test_upgrade.py` loads every one of them with the current code.
+
+- Do not edit those files. If a change breaks them, change the code.
+- Give each new plant setting a default in `PLANT_DEFAULTS` in `coordinator.py`.
+- After a release, capture it, and add its commit to the upgrade step in `ci.yml`:
+
+```bash
+python tests/live/upgrade.py --save COMMIT
+```
 
 ## Releasing
 
