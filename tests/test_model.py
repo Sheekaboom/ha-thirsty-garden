@@ -165,7 +165,7 @@ def test_cold_is_not_mentioned_when_nothing_is_due(payload):
 def test_daylight():
     noon, hours = summer_solstice(2026, 40, -100)
     assert hours == pytest.approx(15.01, abs=0.03)  # checked against astral
-    assert datetime.fromtimestamp(noon, UTC).strftime("%m-%d %H") == "06-21 19"
+    assert datetime.fromtimestamp(noon, UTC).strftime("%m-%d %H") == "06-21 18"
     assert summer_solstice(2026, -33.9, 151.2)[1] == pytest.approx(14.41, abs=0.03)
     assert sun_day(JANUARY, 40, -100)[1] == pytest.approx(9.6, abs=0.1)
     assert summer_solstice(2026, 80, 0)[1] == 24 and sun_day(JANUARY, 80, 0)[1] == 0
